@@ -153,14 +153,32 @@ def get_page(url):
 # --------------------------------------------------------------------------
 # Finding the subject (any board)
 # --------------------------------------------------------------------------
+def _board_of(url):
+    """Board name of a subject page url, or None if it isn't one"""
+    path = urlparse(url).path.rstrip("/")
+    return next((name for name, prefix in config.BOARD_PATHS.items()
+                 if prefix in url and path != prefix.rstrip("/")), None)
+
+
+def _link_text(link):
+    """Visible text of a menu link, without the "Expand" title of its
+    dropdown arrow icon"""
+    text = "".join(piece for piece in link.find_all(string=True)
+                   if piece.find_parent(["svg", "title"]) is None)
+    return " ".join(text.split())
+
+
 def parse_subjects(soup):
     """Reads every subject link out of the site menu"""
+    # The home page repeats subject links in several places (pop-ups, a
+    # directory, the footer, the mobile menu); the header menu is the one
+    # with the full Board > Level > Subject structure.
+    menu = soup.select_one("nav.main-navigation") or soup
+
     subjects = {}
-    for link in soup.find_all("a", href=True):
+    for link in menu.find_all("a", href=True):
         url = urljoin(config.SITE_URL, link["href"])
-        path = urlparse(url).path.rstrip("/")
-        board = next((name for name, prefix in config.BOARD_PATHS.items()
-                      if prefix in url and path != prefix.rstrip("/")), None)
+        board = _board_of(url)
         if board is None:
             continue
 
@@ -168,16 +186,48 @@ def parse_subjects(soup):
         if item is not None and item.find("ul") is not None:
             continue  # a menu category (has sub-items), not a subject
 
+        name = _link_text(link)
+        if not name or url in subjects:
+            continue
+
         parts = []
         for parent in reversed(link.find_parents("li")):
             anchor = parent.find("a")
             if anchor is not None:
-                parts.append(anchor.get_text(" ", strip=True))
+                parts.append(_link_text(anchor))
 
         subjects[url] = {
             "board": board,
-            "name": link.get_text(" ", strip=True),
-            "label": " > ".join(parts),
+            "name": name,
+            "label": " > ".join(part for part in parts if part),
+            "url": url,
+        }
+    return list(subjects.values())
+
+
+def search_subjects(query):
+    """Asks the site's own search for subject pages matching a code or
+    name. Returns None if the search is not available."""
+    try:
+        response = SESSION.get(config.SEARCH_URL, params={"q": query},
+                               timeout=config.TIMEOUT)
+        items = response.json().get("items", [])
+    except (requests.RequestException, ValueError, AttributeError):
+        return None
+
+    subjects = {}
+    for item in items:
+        url = item.get("url") or ""
+        board = _board_of(url)
+        if board is None or url in subjects:
+            continue
+        if item.get("paper") or item.get("missing"):
+            continue  # a single paper, not a subject page
+        name = item.get("title") or url
+        subjects[url] = {
+            "board": board,
+            "name": name,
+            "label": " > ".join(p for p in (item.get("board"), name) if p),
             "url": url,
         }
     return list(subjects.values())
@@ -201,7 +251,7 @@ def find_subjects(query, subjects):
     if names:
         return [s for s in subjects
                 if s["board"].startswith("Edexcel")
-                and "o level" in s["label"].lower()
+                and "igcse" in s["url"].lower()
                 and s["name"].lower() in names]
 
     words = query.lower().split()
@@ -236,9 +286,12 @@ def choose_subjects(matches):
 
 
 def get_subject_urls(paper_code):
-    """Finds the page(s) of a subject from a code or name"""
-    soup = _soup(fetch(config.SITE_URL).content)
-    matches = find_subjects(paper_code, parse_subjects(soup))
+    """Finds the page(s) of a subject from a code or name: the site's search
+    first, the subjects in its menu if the search finds nothing"""
+    matches = search_subjects(paper_code)
+    if not matches:
+        soup = _soup(fetch(config.SITE_URL).content)
+        matches = find_subjects(paper_code, parse_subjects(soup))
     if not matches:
         raise Exception("Invalid Paper Code")
     return [subject["url"] for subject in choose_subjects(matches)]
