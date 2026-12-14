@@ -26,6 +26,12 @@ EDEXCEL_RE = re.compile(
 EDEXCEL_TYPES = {"que": "qp", "rms": "ms", "msc": "ms"}
 
 YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+# 2024-06 in names such as 2024-unit1-2024-06-PH01-qp
+YEAR_MONTH_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})[-_](0[1-9]|1[0-2])(?!\d)")
+# Paper pages on dynamicpapers.com: /paper/2026/11/<name>/, whose PDF is
+# /wp-content/uploads/2026/11/<name>.pdf
+PAPER_PAGE_RE = re.compile(r"/paper/(?P<yyyy>\d{4})/(?P<mm>\d{2})/(?P<slug>[^/]+)/?$")
+OTHER_TYPES = {"er": r"examiner'?s? reports?", "gt": r"grade thresholds?"}
 MONTH_RE = (r"(?<![a-z])(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|"
             r"june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|"
             r"nov(?:ember)?|dec(?:ember)?)(?![a-z])")
@@ -329,10 +335,51 @@ def _context_year(link):
     return int(year_match.group()) if year_match else None
 
 
+def _table_context(link):
+    """For a link in a table cell: the text of the row's first cell (e.g.
+    "June 2024") and of the column's header (e.g. "Mark Scheme")"""
+    cell = link.find_parent(["td", "th"])
+    row = cell.find_parent("tr") if cell is not None else None
+    if row is None:
+        return ""
+
+    cells = row.find_all(["td", "th"], recursive=False)
+    parts = []
+    if cells and cells[0] is not cell:
+        parts.append(cells[0].get_text(" ", strip=True))
+
+    table = row.find_parent("table")
+    header = table.find("tr") if table is not None else None
+    if header is not None and header is not row and cell in cells:
+        headers = header.find_all(["td", "th"], recursive=False)
+        column = cells.index(cell)
+        if column < len(headers):
+            parts.append(headers[column].get_text(" ", strip=True))
+    return " ".join(parts)
+
+
+def is_paper_link(url):
+    """True for a link to a pdf, or to a paper page that shows one"""
+    path = urlparse(url).path
+    return path.lower().endswith(".pdf") or PAPER_PAGE_RE.search(path) is not None
+
+
+def pdf_url(url):
+    """The pdf of a paper page (derived from its address), or the url as is"""
+    parsed = urlparse(url)
+    match = PAPER_PAGE_RE.search(parsed.path)
+    if match is None:
+        return url
+    return "{}://{}/wp-content/uploads/{}/{}/{}.pdf".format(
+        parsed.scheme, parsed.netloc, match["yyyy"], match["mm"],
+        match["slug"])
+
+
 def parse_paper(url, text, link=None):
     """Works out year/season/type of a pdf link, or None if there is no year.
     Understands CIE and Edexcel file names, else guesses from name and text."""
-    stem = os.path.splitext(os.path.basename(unquote(urlparse(url).path)))[0]
+    path = unquote(urlparse(url).path).rstrip("/")
+    stem = os.path.splitext(os.path.basename(path))[0]
 
     match = CIE_RE.fullmatch(stem)
     if match:
@@ -348,28 +395,45 @@ def parse_paper(url, text, link=None):
             return _paper(stem, url, year, NUMBER_SEASON[month],
                           EDEXCEL_TYPES.get(kind, kind), match["paper"])
 
-    # Unknown naming (e.g. AQA): guess from the file name and the link text
+    # Unknown naming (e.g. AQA): guess from the file name, the link text and,
+    # for links in a table, the row's session and the column's heading
+    in_table = False
+    if link is not None:
+        context = _table_context(link)
+        in_table = bool(context)
+        text = "{} {}".format(text, context)
     haystack = "{} {}".format(stem, text).lower()
     month = re.search(MONTH_RE, haystack)
+    year_month = YEAR_MONTH_RE.search(haystack)
 
     year = None
     found = YEAR_RE.search(haystack)
-    if found:
+    if year_month:
+        year = int(year_month.group(1))
+    elif found:
         year = int(found.group())
     elif month:
         short = re.search(MONTH_RE + r"[\s_-]?(\d{2})(?!\d)", haystack)
         if short:
             year = _year_from_yy(short.group(2))
-    if year is None and link is not None:
-        year = _context_year(link)
+    if year is None and link is not None and not in_table:
+        year = _context_year(link)  # (a table row gives its own session)
     if year is None:
         return None
 
-    season = MONTH_SEASON[month.group(1)[:3]] if month else "x"
+    if month:
+        season = MONTH_SEASON[month.group(1)[:3]]
+    elif year_month:
+        season = NUMBER_SEASON[int(year_month.group(2))]
+    else:
+        season = "x"
 
     paper_type = "ms" if re.search(
         r"(?<![a-z])(ms|rms|msc|mark ?scheme|markscheme|marking)(?![a-z])",
         haystack) else "qp"
+    for kind, words in OTHER_TYPES.items():
+        if re.search(r"(?<![a-z])" + words + r"(?![a-z])", haystack):
+            paper_type = kind
     for banned in config.BANNED_PAPER_TYPES:
         if re.search(r"(?<![a-z])" + banned + r"(?![a-z])", haystack):
             paper_type = banned
@@ -384,7 +448,7 @@ def collect_papers(soup, base_url, start_year, end_year):
     found, unknown = {}, []
     for link in soup.find_all("a", href=True):
         url = urljoin(base_url, link["href"])
-        if not urlparse(url).path.lower().endswith(".pdf"):
+        if not is_paper_link(url):
             continue
 
         paper = parse_paper(url, link.get_text(" ", strip=True), link)
@@ -402,6 +466,8 @@ def collect_papers(soup, base_url, start_year, end_year):
 def get_papers(subject_url, start_year, end_year):
     """Returns all papers of a subject between start and end year"""
     soup = get_page(subject_url)
+    # only the page's own content, not links to other papers in the menus
+    soup = soup.select_one("main") or soup
     papers = collect_papers(soup, subject_url, start_year, end_year)
 
     if not papers:
@@ -451,6 +517,26 @@ def filter_papers(papers, to_filter):
     return output
 
 
+def is_pdf(response):
+    return response.status_code == 200 and response.content.startswith(b"%PDF")
+
+
+def fetch_pdf(url):
+    """Downloads a paper. A paper page is tried at its usual pdf address
+    first; if that fails, the page is opened to find its pdf link."""
+    direct = pdf_url(url)
+    response = fetch(direct)
+    if is_pdf(response) or direct == url:
+        return response
+
+    soup = get_page(url)
+    for link in soup.find_all("a", href=True):
+        found = urljoin(url, link["href"])
+        if urlparse(found).path.lower().endswith(".pdf"):
+            return fetch(found)
+    return response
+
+
 def download_papers(paper_code, papers):
     """Downloads all papers (a dict of paper dicts)"""
     base = os.path.join(config.DATA_FOLDER, folder_name(paper_code))
@@ -471,8 +557,8 @@ def download_papers(paper_code, papers):
             continue
 
         print("Downloading {}".format(paper["name"]))
-        response = fetch(paper["url"])
-        if response.status_code != 200 or not response.content.startswith(b"%PDF"):
+        response = fetch_pdf(paper["url"])
+        if not is_pdf(response):
             print("  failed (HTTP {}), skipping".format(response.status_code))
             continue
 
