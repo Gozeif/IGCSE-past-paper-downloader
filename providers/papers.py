@@ -6,12 +6,13 @@ from urllib.parse import unquote, urljoin, urlparse
 
 import config
 
-# CIE:     0580_s19_qp_12.pdf        Edexcel: 4MA1_1H_que_20190515.pdf
+# CIE:     0580_s19_qp_12.pdf
+# Edexcel: 4MA1_1H_que_20190515.pdf or 4bi1-1b-que-20240511.pdf
 CIE_RE = re.compile(
     r"(?P<code>\d{4})_(?P<season>[smwy])(?P<yy>\d{2})_(?P<type>[a-z]{2})"
     r"(?:_(?P<variant>[\w-]+))?", re.IGNORECASE)
 EDEXCEL_RE = re.compile(
-    r"(?P<code>[A-Z0-9]{4,5})_(?P<paper>[0-9A-Z]+)_(?P<type>[a-z]+)_"
+    r"(?P<code>[A-Z0-9]{4,5})[_-](?P<paper>[0-9A-Z]+)[_-](?P<type>[a-z]+)[_-]"
     r"(?P<date>\d{8})", re.IGNORECASE)
 EDEXCEL_TYPES = {"que": "qp", "rms": "ms", "msc": "ms"}
 
@@ -194,8 +195,8 @@ def edexcel_names(query, subjects):
         return []
     return [s for s in subjects
             if s["board"].startswith("Edexcel")
-            and re.search(r"igcse|international[ +_-]gcse", s["url"],
-                          re.IGNORECASE)
+            and re.search(r"igcse|international[ +_-]gcse",
+                          s["url"] + " " + s["label"], re.IGNORECASE)
             and s["name"].lower() in names]
 
 

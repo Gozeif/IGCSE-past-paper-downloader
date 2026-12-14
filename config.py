@@ -26,13 +26,13 @@ BOARD_PATHS = {
     "OCR": "/past-papers/past-papers-ocr/",
 }
 
-# Edexcel's menu has no subject codes, so each code maps to the exact menu name(s)
-# of that subject (compared in lower case) under Edexcel's International GCSE
-# section. Only used when the site's search does not answer. A code whose
+# Edexcel subject names carry no codes, so each code maps to the exact name(s)
+# of that subject (compared in lower case) in the International GCSE section
+# of each website. Not needed for dynamicpapers.com when its search answers. A code whose
 # subject has no page on the site just reports "Invalid Paper Code". Add your
 # own lines as needed.
 EDEXCEL_CODES = {
-    "4AA1": ["arabic"],                              # Arabic (First Language)
+    "4AA1": ["arabic", "arabic (first language)"],                              # Arabic (First Language)
     "4AC1": ["accounting"],
     "4BI1": ["biology"],
     "4BS1": ["business"],
@@ -41,14 +41,17 @@ EDEXCEL_CODES = {
     "4EA1": ["english language a"],
     "4EB1": ["english language b"],
     "4EC1": ["economics"],
-    "4ES0": ["english as a second language"],
-    "4ES1": ["english as a second language"],
+    "4ES0": ["english as a second language",
+             "english as a second language (esl)"],
+    "4ES1": ["english as a second language",
+             "english as a second language (esl)"],
     "4ET1": ["english literature"],
     "4FR1": ["french"],
     "4GE1": ["geography"],
     "4HB1": ["human biology"],
-    "4IT1": ["ict", "information communication technology (ict)"],
-    "4MA1": ["maths"],                               # Mathematics A
+    "4IT1": ["ict", "information communication technology (ict)",
+             "information and communication technology"],
+    "4MA1": ["maths", "mathematics a"],                               # Mathematics A
     "4MB1": ["mathematics b"],
     "4PH1": ["physics"],
     "4PM0": ["further pure mathematics"],
