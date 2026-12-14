@@ -13,6 +13,8 @@ HEADERS = {
 # --- Site ---------------------------------------------------------------
 SITE_URL = "https://dynamicpapers.com/"
 POSTPASS_URL = "https://dynamicpapers.com/wp-login.php?action=postpass"
+# The site's own subject search (the search box on its home page)
+SEARCH_URL = "https://dynamicpapers.com/wp-json/dp/v1/find"
 TIMEOUT = 60
 
 # Menu links under these paths are treated as subjects, labelled by board
@@ -21,12 +23,14 @@ BOARD_PATHS = {
     "AQA": "/past-papers/past-papers-aqa/",
     "Edexcel": "/past-papers/edexcel-past-papers/",
     "Edexcel (recent)": "/edexcel-recent-papers/",
+    "OCR": "/past-papers/past-papers-ocr/",
 }
 
 # Edexcel's menu has no subject codes, so each code maps to the exact menu name(s)
-# of that subject (compared in lower case) under Edexcel's O Level / IGCSE
-# sections. A code whose subject has no page on the site just reports
-# "Invalid Paper Code". Add your own lines as needed.
+# of that subject (compared in lower case) under Edexcel's International GCSE
+# section. Only used when the site's search does not answer. A code whose
+# subject has no page on the site just reports "Invalid Paper Code". Add your
+# own lines as needed.
 EDEXCEL_CODES = {
     "4AA1": ["arabic"],                              # Arabic (First Language)
     "4AC1": ["accounting"],
