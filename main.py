@@ -1,7 +1,8 @@
 """IGCSE Past Papers Downloader
 
-Downloads past papers from dynamicpapers.com (CIE, AQA, Edexcel and OCR
-subjects): type a paper code (0580, 9709, 9280, 4MA1, ...) or part of a
+Downloads past papers from dynamicpapers.com (CIE, Edexcel, AQA and OCR),
+pastpapers.papacambridge.com (CIE) or papers.xtremepape.rs (CIE and
+Edexcel): type a paper code (0580, 9709, 9280, 4MA1, ...) or part of a
 subject name (for example "edexcel maths").
 """
 import configparser
@@ -356,6 +357,7 @@ def load_settings():
 
 def main():
     """Main Loop"""
+    print("IGCSE Past Paper Downloader v{}\n".format(config.VERSION))
     load_settings()
     operation = input(config.PROMPT_OPERATION)
     if operation.lower() == "merge":
