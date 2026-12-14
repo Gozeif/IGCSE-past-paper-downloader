@@ -73,6 +73,14 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 SITE_PASSWORD = os.environ.get("DYNAMICPAPERS_PASSWORD")
 AUTO_PASSWORD = True
 
+# --- Websites -----------------------------------------------------------
+# Which website to download from: "auto" or one of dynamicpapers,
+# papacambridge, xtremepapers. "auto" tries the websites in PROVIDER_ORDER
+# until one has the subject. Either way, a file that fails to download is
+# fetched from another website when that website has the same file.
+PROVIDER = "auto"
+PROVIDER_ORDER = ["dynamicpapers", "papacambridge", "xtremepapers"]
+
 # --- Folders / files ----------------------------------------------------
 DATA_FOLDER = os.path.join(BASE_DIR, "IGCSE downloads")
 SETTINGS_FILE = os.path.join(BASE_DIR, "settings.txt")
@@ -95,6 +103,7 @@ PROMPT_FOR_CODE = ("Paper Code (e.g. 0580, 9709, 9280, 4MA1 - or a name like "
 PROMPT_FOR_FILTER = "Do you want to exclude certain paper code (yes or no): "
 PROMPT_FOR_FILTER_IN_SEASON = "Do you want to filter any code in {} (yes or no): "
 PROMPT_FOR_PAPER_CODE = "Which codes to filter (seperated by space): "
+PROMPT_FOR_PROVIDER = "Website (number or name, or Enter for {}): "
 PROMPT_OPERATION = "Do You Want To Download Past Papers Or Merge Them(download or merge): "
 
 SETTINGS_TEMPLATE = """\
@@ -108,6 +117,14 @@ password =
 
 # Get the site's free password automatically when none is set (yes or no)
 auto_password = yes
+
+# Which website to download from: auto, dynamicpapers, papacambridge or
+# xtremepapers. You can still pick another one each time you download.
+# auto tries the websites in the order of provider_order until one has the
+# subject. dynamicpapers has CIE, Edexcel, AQA and OCR; papacambridge has
+# CIE; xtremepapers has CIE and Edexcel.
+provider = auto
+provider_order = dynamicpapers papacambridge xtremepapers
 
 # Where papers are saved. A plain name is created next to the program.
 downloads_folder = IGCSE downloads

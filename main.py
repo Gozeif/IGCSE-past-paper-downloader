@@ -127,8 +127,39 @@ def filter_papers(papers, to_filter):
     return output
 
 
-def download_papers(paper_code, papers, provider):
-    """Downloads all papers (a dict of paper dicts)"""
+def fetch_paper(paper, provider, backups):
+    """Downloads a paper from its provider, or else from the first backup
+    provider that knows where the same file is. Returns the response, or
+    None if every attempt failed."""
+    try:
+        response = provider.fetch_pdf(paper)
+        if web.is_pdf(response):
+            return response
+        problem = ("not a PDF" if response.status_code == 200
+                   else "HTTP {}".format(response.status_code))
+    except Exception as error:  # pylint: disable=broad-except
+        problem = str(error) or type(error).__name__
+
+    for backup in backups:
+        url = backup.url_for(paper)
+        if not url:
+            continue
+        try:
+            response = web.fetch(url)
+        except Exception:  # pylint: disable=broad-except
+            continue
+        if web.is_pdf(response):
+            print("  ({} failed: {}; got it from {})".format(
+                provider.name, problem, backup.name))
+            return response
+
+    print("  failed ({}), skipping".format(problem))
+    return None
+
+
+def download_papers(paper_code, papers, provider, backups=()):
+    """Downloads all papers (a dict of paper dicts) from a provider, trying
+    the backup providers for any paper that fails"""
     base = os.path.join(config.DATA_FOLDER, folder_name(paper_code))
     mkdir(os.path.join(base, config.QUESTION_PAPERS_FOLDER))
     mkdir(os.path.join(base, config.MARK_SCHEME_FOLDER))
@@ -137,6 +168,7 @@ def download_papers(paper_code, papers, provider):
     ordered = sorted(papers.values(),
                      key=lambda p: (p["year"], p["season"], p["name"]))
 
+    failed = 0
     for paper in ordered:
         safe_name = re.sub(r'[<>:"/\\|?*\s]+', "_", paper["name"])
         name = os.path.join(base, paper["folder"],
@@ -147,9 +179,9 @@ def download_papers(paper_code, papers, provider):
             continue
 
         print("Downloading {}".format(paper["name"]))
-        response = provider.fetch_pdf(paper)
-        if not web.is_pdf(response):
-            print("  failed (HTTP {}), skipping".format(response.status_code))
+        response = fetch_paper(paper, provider, backups)
+        if response is None:
+            failed += 1
             continue
 
         with open(name + "_temp", "wb") as file:
@@ -168,35 +200,80 @@ def download_papers(paper_code, papers, provider):
                 error))
             os.replace(name + "_temp", name)
 
+    if failed:
+        print("{} file(s) could not be downloaded. Run the program again to "
+              "retry them, or pick another website.".format(failed))
 
-def get_subjects(provider, paper_code):
-    """Finds the subject(s) for a code or name, letting the user pick"""
+
+def choose_providers():
+    """The providers to try, in order: the one the user picks, or all of
+    them (in the order from settings.txt) for "auto"."""
+    names = list(providers.PROVIDERS)
+    print("Websites to download from:")
+    for number, name in enumerate(names, 1):
+        provider = providers.PROVIDERS[name]
+        print("  [{}] {} - {}".format(number, provider.title, provider.boards))
+    answer = input(config.PROMPT_FOR_PROVIDER.format(config.PROVIDER))
+    answer = answer.strip().lower() or config.PROVIDER
+
+    if answer.isdigit() and 1 <= int(answer) <= len(names):
+        answer = names[int(answer) - 1]
+    if answer == "auto":
+        return [providers.get(name) for name in config.PROVIDER_ORDER]
+    return [providers.get(answer)]
+
+
+def papers_from(provider, paper_code, start_year, end_year):
+    """Finds the subject on one provider (letting the user pick) and returns
+    its papers"""
     matches = provider.find_subjects(paper_code)
     if not matches:
-        raise Exception("Invalid Paper Code")
-    return choose_subjects(matches)
+        raise Exception("no subject matches '{}'".format(paper_code))
+
+    papers, errors = {}, []
+    subjects = choose_subjects(matches)
+    for subject in subjects:
+        try:
+            papers.update(provider.get_papers(subject, start_year, end_year))
+        except Exception as error:  # pylint: disable=broad-except
+            if len(subjects) > 1:
+                print("  {}".format(error))
+            errors.append(error)
+
+    if not papers:
+        raise errors[0] if errors else Exception("no papers found")
+    return papers
 
 
 def download():
     """Downloads past papers"""
     paper_code, start_year, end_year, to_filter = get_data_from_user()
-    provider = providers.get("dynamicpapers")
-    subjects = get_subjects(provider, paper_code)
+    candidates = choose_providers()
 
-    papers, errors = {}, []
-    for subject in subjects:
+    papers, provider, problems = {}, None, []
+    for candidate in candidates:
+        if len(candidates) > 1:
+            print("Looking on {}...".format(candidate.title))
         try:
-            papers.update(provider.get_papers(subject, start_year, end_year))
+            papers = papers_from(candidate, paper_code, start_year, end_year)
         except Exception as error:  # pylint: disable=broad-except
-            print("  {}".format(error))
-            errors.append(error)
+            problems.append("{}: {}".format(candidate.name, error))
+            if len(candidates) > 1:
+                print("  {}".format(error))
+            continue
+        provider = candidate
+        break
 
-    if not papers:
-        raise errors[0] if errors else Exception("No papers found")
+    if provider is None:
+        if len(problems) == 1:
+            raise Exception(problems[0])
+        raise Exception("No website had papers for '{}':\n  {}".format(
+            paper_code, "\n  ".join(problems)))
 
     papers = filter_papers(papers, to_filter)
-    print("Found {} files".format(len(papers)))
-    download_papers(paper_code, papers, provider)
+    print("Found {} files on {}".format(len(papers), provider.name))
+    backups = [p for p in providers.PROVIDERS.values() if p is not provider]
+    download_papers(paper_code, papers, provider, backups)
 
 
 def merge():
@@ -252,6 +329,20 @@ def load_settings():
     skip_types = section.get("skip_types")
     if skip_types is not None:
         config.BANNED_PAPER_TYPES = skip_types.lower().split()
+
+    provider = section.get("provider", "").strip().lower()
+    if provider:
+        if provider != "auto":
+            providers.get(provider)  # complains about unknown names
+        config.PROVIDER = provider
+
+    order = section.get("provider_order", "").lower().split()
+    if order:
+        for name in order:
+            providers.get(name)
+        # sites left out of the list are still tried, last
+        config.PROVIDER_ORDER = order + [name for name in providers.PROVIDERS
+                                         if name not in order]
 
     try:
         config.REMOVE_BLANK_PAGES = section.getboolean(
