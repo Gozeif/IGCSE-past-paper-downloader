@@ -128,11 +128,50 @@ def _is_locked(soup):
     return soup.find("input", attrs={"name": "post_password"}) is not None
 
 
-def get_password():
-    """Site password from the environment, or asked for once"""
+def fetch_site_password(soup):
+    """The password the locked page hands out with its "Get the password"
+    button, or None if the page has no such button or it fails"""
+    box = soup.select_one(".dp-pw[data-id][data-ajax]")
+    if box is None:
+        return None
+    try:
+        response = SESSION.post(
+            urljoin(config.SITE_URL, box["data-ajax"]),
+            data={"action": "dp_pw_get", "id": box["data-id"]},
+            timeout=config.TIMEOUT,
+        )
+        answer = response.json()
+        if answer.get("success"):
+            return str(answer["data"]["pw"]).strip() or None
+    except (requests.RequestException, ValueError, KeyError, TypeError,
+            AttributeError):
+        pass
+    return None
+
+
+def get_password(soup=None):
+    """Site password from the environment or settings.txt, else the one the
+    site hands out, else asked for once"""
+    if not config.SITE_PASSWORD and config.AUTO_PASSWORD and soup is not None:
+        config.SITE_PASSWORD = fetch_site_password(soup)
+        if config.SITE_PASSWORD:
+            print("Got the site password from dynamicpapers.com")
     if not config.SITE_PASSWORD:
         config.SITE_PASSWORD = input("Site password: ").strip()
     return config.SITE_PASSWORD
+
+
+def _unlock(url, password):
+    """Sends the WordPress password form: POST it with the page as Referer;
+    the response sets a cookie on the session which unlocks pages with that
+    password. Returns the page afterwards."""
+    SESSION.post(
+        config.POSTPASS_URL,
+        data={"post_password": password, "redirect_to": url},
+        headers={"Referer": url},
+        timeout=config.TIMEOUT,
+    )
+    return _soup(fetch(url).content)
 
 
 def get_page(url):
@@ -141,15 +180,15 @@ def get_page(url):
     if not _is_locked(soup):
         return soup
 
-    # WordPress password form: POST it with the page as Referer; the response
-    # sets a cookie on the session which unlocks pages with that password.
-    SESSION.post(
-        config.POSTPASS_URL,
-        data={"post_password": get_password(), "Submit": "Enter"},
-        headers={"Referer": url},
-        timeout=config.TIMEOUT,
-    )
-    soup = _soup(fetch(url).content)
+    soup = _unlock(url, get_password(soup))
+    if _is_locked(soup) and config.AUTO_PASSWORD:
+        # the saved password may be out of date: try the site's current one
+        fresh = fetch_site_password(soup)
+        if fresh and fresh != config.SITE_PASSWORD:
+            print("The saved password did not work, using the site's "
+                  "current one")
+            config.SITE_PASSWORD = fresh
+            soup = _unlock(url, fresh)
     if _is_locked(soup):
         raise Exception("{} is still locked - is the password correct for "
                         "this page?".format(url))
@@ -657,10 +696,12 @@ def load_settings():
     try:
         config.REMOVE_BLANK_PAGES = section.getboolean(
             "remove_blank_pages", fallback=config.REMOVE_BLANK_PAGES)
+        config.AUTO_PASSWORD = section.getboolean(
+            "auto_password", fallback=config.AUTO_PASSWORD)
         config.TIMEOUT = int(section.get("timeout", config.TIMEOUT))
     except ValueError:
-        raise ValueError("remove_blank_pages must be yes or no, and timeout "
-                         "must be a number") from None
+        raise ValueError("remove_blank_pages and auto_password must be yes "
+                         "or no, and timeout must be a number") from None
 
 def main():
     """Main Loop"""

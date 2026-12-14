@@ -65,8 +65,10 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 # Subject pages are password protected. Set the DYNAMICPAPERS_PASSWORD
 # environment variable or put the password in settings.txt; if neither is
-# set you are asked for it when it is needed.
+# set the program gets the free password the site hands out on its locked
+# pages (AUTO_PASSWORD), or asks you for it.
 SITE_PASSWORD = os.environ.get("DYNAMICPAPERS_PASSWORD")
+AUTO_PASSWORD = True
 
 # --- Folders / files ----------------------------------------------------
 DATA_FOLDER = os.path.join(BASE_DIR, "IGCSE downloads")
@@ -97,8 +99,12 @@ SETTINGS_TEMPLATE = """\
 # Lines starting with # are comments. Save this file after editing it.
 
 [settings]
-# Password for dynamicpapers.com. Leave empty to be asked when it is needed.
+# Password for dynamicpapers.com. Leave empty to use the free password the
+# site hands out (see auto_password), or to be asked when it is needed.
 password =
+
+# Get the site's free password automatically when none is set (yes or no)
+auto_password = yes
 
 # Where papers are saved. A plain name is created next to the program.
 downloads_folder = IGCSE downloads
