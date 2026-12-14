@@ -1,7 +1,9 @@
-"""Configurations For IGCSE Past Papers Downloader (dynamicpapers.com)"""
+"""Configurations For IGCSE Past Papers Downloader"""
 import os
 import sys
 from dotenv import load_dotenv
+
+VERSION = "3.0"
 
 HEADERS = {
     "User-Agent": (
@@ -10,7 +12,7 @@ HEADERS = {
     )
 }
 
-# --- Site ---------------------------------------------------------------
+# --- dynamicpapers.com ------------------------------------------------
 SITE_URL = "https://dynamicpapers.com/"
 POSTPASS_URL = "https://dynamicpapers.com/wp-login.php?action=postpass"
 # The site's own subject search (the search box on its home page)
