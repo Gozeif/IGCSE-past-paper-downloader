@@ -129,38 +129,38 @@ def filter_papers(papers, to_filter):
     return output
 
 
-def fetch_paper(paper, provider, backups):
-    """Downloads a paper from its provider, or else from the first backup
-    provider that knows where the same file is. Returns the response, or
-    None if every attempt failed."""
+def fetch_paper(paper, provider, backups, temp):
+    """Downloads a paper into the file temp, from its provider or else from
+    the first backup provider that knows where the same file is. Dropped
+    connections are retried and resumed (see web.download). Returns None on
+    success, or a short description of what went wrong. If the provider's
+    file turns out to be of another kind than expected (e.g. .m4a audio),
+    paper["ext"] and paper["folder"] are updated to match."""
+    problem = None
     try:
-        response = provider.fetch_file(paper)
-        if web.is_valid(response, paper["ext"]):
-            return response
-        if response.status_code != 200:
-            problem = "HTTP {}".format(response.status_code)
-        elif paper["ext"] == ".pdf":
-            problem = "not a PDF"
-        else:
-            problem = "not an audio file"
+        for url, ext in provider.file_candidates(paper):
+            problem = web.download(url, temp, ext)
+            if problem is None:
+                if ext != paper["ext"]:
+                    paper["ext"] = ext
+                    paper["folder"] = paperlib.folder_for(paper["type"], ext)
+                return None
     except Exception as error:  # pylint: disable=broad-except
-        problem = str(error) or type(error).__name__
+        problem = web.describe_error(error)
+    problem = problem or "no file found"
 
     for backup in backups:
         url = backup.url_for(paper)
         if not url:
             continue
         try:
-            response = web.fetch(url)
+            if web.download(url, temp, paper["ext"]) is None:
+                print("  ({} failed: {}; got it from {})".format(
+                    provider.name, problem, backup.name))
+                return None
         except Exception:  # pylint: disable=broad-except
             continue
-        if web.is_valid(response, paper["ext"]):
-            print("  ({} failed: {}; got it from {})".format(
-                provider.name, problem, backup.name))
-            return response
-
-    print("  failed ({}), skipping".format(problem))
-    return None
+    return problem
 
 
 def file_path(base, paper):
@@ -223,29 +223,32 @@ def download_papers(paper_code, papers, provider, backups=()):
 
         print("Downloading {}{}".format(paper["name"], paper["ext"]
                                         if paper["ext"] != ".pdf" else ""))
-        response = fetch_paper(paper, provider, backups)
-        if response is None:
+        mkdir(base)
+        temp = os.path.join(base, "{}.part".format(
+            os.path.basename(name).rsplit(".", 1)[0]))
+        problem = fetch_paper(paper, provider, backups, temp)
+        if problem is not None:
+            print("  failed ({}), skipping".format(problem))
+            if os.path.exists(temp):
+                os.remove(temp)
             failed += 1
             continue
 
         # the provider may have found another kind of file than expected
         name = file_path(base, paper)
         mkdir(os.path.dirname(name))
-        with open(name + "_temp", "wb") as file:
-            file.write(response.content)
-
         if paper["ext"] != ".pdf" or not config.REMOVE_BLANK_PAGES:
-            os.replace(name + "_temp", name)
+            os.replace(temp, name)
             continue
 
         try:
-            remove_blank_pages(name + "_temp", name)
-            os.remove(name + "_temp")
+            remove_blank_pages(temp, name)
+            os.remove(temp)
         except Exception as error:  # pylint: disable=broad-except
             # keep the original file rather than losing the download
             print("  could not strip blank pages ({}), keeping as is".format(
                 error))
-            os.replace(name + "_temp", name)
+            os.replace(temp, name)
 
     if failed:
         print("{} file(s) could not be downloaded. Run the program again to "
@@ -401,9 +404,12 @@ def load_settings():
         config.AUTO_PASSWORD = section.getboolean(
             "auto_password", fallback=config.AUTO_PASSWORD)
         config.TIMEOUT = int(section.get("timeout", config.TIMEOUT))
+        config.DOWNLOAD_ATTEMPTS = max(1, int(section.get(
+            "download_attempts", config.DOWNLOAD_ATTEMPTS)))
     except ValueError:
         raise ValueError("remove_blank_pages and auto_password must be yes "
-                         "or no, and timeout must be a number") from None
+                         "or no, and timeout and download_attempts must be "
+                         "numbers") from None
 
 def main():
     """Main Loop"""

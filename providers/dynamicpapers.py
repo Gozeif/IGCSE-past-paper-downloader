@@ -256,32 +256,22 @@ class DynamicPapers(Provider):
                 paper["folder"] = paperlib.folder_for(paper["type"], ".mp3")
         return papers
 
-    def fetch_file(self, paper):
-        """A paper page is tried at its usual file address first; if that
-        fails, the page is opened to find its file. If the page's file is of
-        another kind than expected (e.g. .m4a audio), paper["ext"] and
-        paper["folder"] are updated to match."""
+    def file_candidates(self, paper):
+        """A paper page's usual file address first; only if that fails is
+        the page opened, to try the files it links to (the expected kind
+        first, e.g. a .pdf, then any other, e.g. .m4a audio)."""
         url = paper["url"]
         direct = file_url(url, paper["ext"])
-        response = web.fetch(direct)
-        if web.is_valid(response, paper["ext"]) or direct == url:
-            return response
+        yield direct, paper["ext"]
+        if direct == url:
+            return
 
         links = []
         for link in get_page(url).find_all("a", href=True):
             found = urljoin(url, link["href"])
-            ext = paperlib.extension_of(found)
-            if ext and found not in links:
+            if paperlib.extension_of(found) and found not in links:
                 links.append(found)
-        # the expected kind first, then any other file on the page
         links.sort(key=lambda found: paperlib.extension_of(found)
                    != paper["ext"])
         for found in links:
-            ext = paperlib.extension_of(found)
-            candidate = web.fetch(found)
-            if web.is_valid(candidate, ext):
-                if ext != paper["ext"]:
-                    paper["ext"] = ext
-                    paper["folder"] = paperlib.folder_for(paper["type"], ext)
-                return candidate
-        return response
+            yield found, paperlib.extension_of(found)

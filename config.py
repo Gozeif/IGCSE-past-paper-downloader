@@ -120,6 +120,9 @@ MERGED_FOLDER = "MERGED"
 MERGED_FILE = "merged.pdf"
 MERGED_TEMP_FILE = "merged_temp.pdf"
 REMOVE_BLANK_PAGES = True
+# Tries per file: a dropped connection is retried, continuing where it
+# stopped, waiting 2, 4, 8, ... seconds between tries
+DOWNLOAD_ATTEMPTS = 5
 DEBUG_HTML_FILE = os.path.join(BASE_DIR, "debug_page.html")
 
 # --- Filtering ----------------------------------------------------------
@@ -170,4 +173,8 @@ remove_blank_pages = yes
 
 # Seconds to wait for the site before giving up on a request
 timeout = 60
+
+# How many times to try each file when the connection drops. Each retry
+# continues where the last one stopped.
+download_attempts = 5
 """

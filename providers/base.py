@@ -1,5 +1,4 @@
 """What every provider (past paper website) offers"""
-from . import web
 
 
 class Provider:
@@ -24,10 +23,11 @@ class Provider:
         exception if the subject page has no papers at all."""
         raise NotImplementedError
 
-    def fetch_file(self, paper):
-        """Downloads one of this provider's files (a pdf, or audio); check
-        the result with web.is_valid(response, paper["ext"])"""
-        return web.fetch(paper["url"])
+    def file_candidates(self, paper):
+        """(url, ext) pairs to try, in order, to download one of this
+        provider's files (a pdf, or audio). The first that downloads as a
+        valid file of its ext is used."""
+        yield paper["url"], paper["ext"]
 
     def url_for(self, paper):
         """Where this site keeps a paper found on another site (by its file
