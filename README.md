@@ -208,21 +208,43 @@ class MySite(Provider):
 maps each link to a paper URL, or to `None` for links that aren't papers (by
 default, links to PDF and audio files are papers).
 
-## Building the exe
+## Releasing
 
-Release builds are automated: publishing a GitHub release runs
-[`build-exe.yml`](.github/workflows/build-exe.yml), which builds the exe on
-Windows, smoke-tests it, and attaches `IGCSE-Downloader.exe` and its `.sha256`
-to the release.
+Release builds are automated by
+[`build-exe.yml`](.github/workflows/build-exe.yml). Don't attach an exe
+yourself:
 
-The exe's version comes from the release tag: tag `v3.1` builds an exe that
-reports `v3.1`, whatever `VERSION` says in `config.py` (that value is only used
-when running from source). Use tags like `v3.1` or `v4`; a tag that doesn't start
-with a version number fails the build. You can also run the workflow by hand from
-the Actions tab to get a test build as an artifact; it keeps the version from
-`config.py`.
+1. Push the changes to `master`. Optionally bump `VERSION` in `config.py` and
+   the "What's new" notes in this README, so running from source matches.
+2. On GitHub, go to Releases → **Draft a new release**, enter a new tag such as
+   `v3.2` (targeting `master`), write the notes and click **Publish release**.
+3. Within a couple of minutes the workflow builds the exe on Windows from that
+   tag, smoke-tests it, and attaches `IGCSE-Downloader.exe` and
+   `IGCSE-Downloader.exe.sha256` to the release.
 
-To build locally:
+What triggers the workflow:
+
+| Action | Builds? |
+|---|---|
+| Publishing a release (including a pre-release, or publishing a draft) | Yes, and attaches the exe to it |
+| Pushing a tag on its own, saving a draft, editing a release | No |
+| Actions tab → Build exe → **Run workflow** | Yes, as a downloadable artifact only; no release is touched |
+
+The exe's version comes from the tag: `v3.2` builds an exe that reports `v3.2`,
+whatever `VERSION` says in `config.py` (that value is only used when running
+from source, and by manual runs). Use tags like `v3.2` or `v4`; a tag that
+doesn't start with a version number fails the build.
+
+If the build fails, the release stays up without an exe and the failed run is
+on the Actions tab. If the failure wasn't caused by the code (a network
+error, say), use **Re-run jobs** on that run. Re-running builds the same tagged
+commit, so if the code needs fixing, delete the release and its tag, push the
+fix, and publish the release again.
+
+To try a build before releasing, run the workflow by hand and download the
+artifact from the run's page.
+
+## Building the exe locally
 
 ```sh
 python -m venv .venv-build
