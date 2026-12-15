@@ -199,7 +199,7 @@ the single-file build, use `--onedir`.
 | `no subject matches '...'` | The provider has no subject matching the query. Try a name, or another provider. For Edexcel codes, add the subject to `EDEXCEL_CODES` |
 | `No website had papers for '...'` | Every provider failed; the per-provider reasons are listed |
 | `... is still locked` | dynamicpapers.com rejected the password and a fresh one couldn't be fetched |
-| `No papers found in ... see debug_page.html` | Page layout not recognised, probably a site change. The fetched HTML is saved to `debug_page.html`; please attach it to an issue |
+| `No papers found in ... see debug_page.html` | Page layout not recognised, probably a site change. The fetched HTML is saved to `debug_page.html`; please [open a bug report](../../issues/new?template=bug_report.yml) and attach it (zipped or renamed to `.txt`, since GitHub doesn't accept `.html`) |
 | `N file(s) could not be downloaded` | Those files failed on every provider; re-run to retry only them |
 | `fontTools is required ...` | Install `fonttools`. Without it, some blank pages may not be detected |
 

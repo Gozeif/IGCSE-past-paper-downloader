@@ -1,0 +1,73 @@
+name: Bug report
+description: Something doesn't work, a subject can't be found, or a website stopped working
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. If a website seems broken, try another one first (or `auto`) to check whether it's just that site.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+
+  - type: input
+    id: subject
+    attributes:
+      label: Subject code or name, and years
+      description: Exactly what you typed at the prompts.
+      placeholder: 0580, 2019 to 2024
+    validations:
+      required: true
+
+  - type: dropdown
+    id: website
+    attributes:
+      label: Website
+      description: What you chose at the website prompt.
+      options:
+        - auto
+        - dynamicpapers
+        - papacambridge
+        - xtremepapers
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on the first line when the program starts.
+      placeholder: v3.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: how-run
+    attributes:
+      label: How are you running it?
+      options:
+        - Windows exe from Releases
+        - From source (python main.py)
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Program output
+      description: Copy everything the program printed, including the error message.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: debug-page
+    attributes:
+      label: debug_page.html
+      description: |
+        If the error mentions `debug_page.html`, attach that file here (it's next to the program). GitHub doesn't accept `.html` files, so zip it or rename it to `debug_page.txt` first.
