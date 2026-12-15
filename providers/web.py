@@ -36,6 +36,29 @@ NETWORK_ERRORS = (requests.ConnectionError, requests.Timeout,
 # Server answers that may go away if we wait
 RETRY_STATUSES = (429, 500, 502, 503, 504)
 CHUNK_SIZE = 256 * 1024
+# Seconds before the first retry; each further retry waits twice as long.
+# A site that refuses us (busy, rate limiting, or closing the connection
+# before replying) gets longer breaks, to outlast a typical rate limit
+# window: 10, 20, 40, 80 s. Other drops: 2, 4, 8, 16 s.
+FIRST_WAIT = 2
+FIRST_WAIT_REFUSED = 10
+MAX_WAIT = 300
+
+
+class SiteBusy(requests.ConnectionError):
+    """A 429/5xx answer; retry_after is the site's Retry-After in seconds,
+    if it gave one"""
+
+    def __init__(self, status, retry_after=None):
+        super().__init__("HTTP {}".format(status))
+        self.retry_after = retry_after
+
+
+def _retry_after(response):
+    """The Retry-After header in seconds (only the number-of-seconds form),
+    or None"""
+    value = (response.headers.get("Retry-After") or "").strip()
+    return int(value) if value.isdigit() else None
 
 
 def fetch(url, **kwargs):
@@ -120,8 +143,8 @@ def download(url, path, ext=".pdf", attempts=None):
                 if have and response.status_code == 416:
                     break  # nothing left to fetch: the file is complete
                 if response.status_code in RETRY_STATUSES:
-                    raise requests.ConnectionError(
-                        "HTTP {}".format(response.status_code))
+                    raise SiteBusy(response.status_code,
+                                   _retry_after(response))
                 if response.status_code not in (200, 206):
                     problem = "HTTP {}".format(response.status_code)
                     break
@@ -137,7 +160,13 @@ def download(url, path, ext=".pdf", attempts=None):
             if attempt == attempts:
                 problem = "{} ({} tries)".format(problem, attempts)
                 break
-            wait = 2 ** attempt
+            refused = isinstance(error, SiteBusy) or problem.startswith(
+                "the website closed the connection")
+            wait = (FIRST_WAIT_REFUSED if refused else FIRST_WAIT) * 2 ** (
+                attempt - 1)
+            if getattr(error, "retry_after", None):
+                wait = max(wait, error.retry_after)
+            wait = min(wait, MAX_WAIT)
             have = os.path.getsize(path) if os.path.exists(path) else 0
             print("  {}, trying again in {} s{}".format(
                 problem, wait,

@@ -142,6 +142,7 @@ skip_types = ir gt er pef
 remove_blank_pages = yes
 timeout = 60
 download_attempts = 5
+delay_between_files = 1
 ```
 
 | Key | Description |
@@ -154,7 +155,8 @@ download_attempts = 5
 | `skip_types` | Type codes to ignore: `er` examiner report, `gt` grade thresholds, `pef` Edexcel examiner feedback, `ir`/`ci` confidential instructions, `sf` listening audio, `qr` transcripts, `in` inserts, `tn`/`rp` speaking tests, ... Empty means download everything |
 | `remove_blank_pages` | Strip pages containing "BLANK PAGE" from downloaded and merged PDFs |
 | `timeout` | HTTP timeout in seconds |
-| `download_attempts` | Tries per file when the connection drops. Each retry continues where the last one stopped (all three sites support resuming), waiting 2, 4, 8, ... seconds in between |
+| `download_attempts` | Tries per file when the connection drops. Each retry continues where the last one stopped (all three sites support resuming), waiting 2, 4, 8, ... seconds in between, or 10, 20, 40, ... seconds when the site refuses (busy, rate limiting, or closing the connection before replying), or longer if it sends `Retry-After` (up to 5 minutes) |
+| `delay_between_files` | Seconds to pause after each downloaded file, so big batches go easy on the site. Raise it if a site keeps refusing you |
 
 The `DYNAMICPAPERS_PASSWORD` environment variable (or a `.env` file next to the
 program) takes precedence over `password`.
@@ -269,7 +271,7 @@ the single-file build, use `--onedir`.
 | `... is still locked` | dynamicpapers.com rejected the password and a fresh one couldn't be fetched |
 | `No papers found in ... see debug_page.html` | Page layout not recognised, probably a site change. The fetched HTML is saved to `debug_page.html`; please [open a bug report](../../issues/new?template=bug_report.yml) and attach it (zipped or renamed to `.txt`, since GitHub doesn't accept `.html`) |
 | `..., trying again in N s` | A download hit a network problem; the program waits and continues where it stopped. The reason says where it happened: `the website closed the connection before replying` (refused before sending anything, e.g. a busy server or something on your network), `the connection dropped partway through the file`, `the website stopped sending data`, or `the website is busy (HTTP 503)` |
-| `failed (... (5 tries)), skipping` | The problem kept happening. Re-run later (only missing files are fetched), choose another website, or raise `download_attempts` |
+| `failed (... (5 tries)), skipping` | The problem kept happening. Re-run later (only missing files are fetched), choose another website, or raise `download_attempts`. If it happens during a big batch, the site is probably limiting you: raise `delay_between_files` (e.g. to 5) |
 | `couldn't reach the website` | No connection to the site at all: check your internet connection, or choose another website |
 | `N file(s) could not be downloaded` | Those files failed on every provider; re-run to retry only them |
 | `fontTools is required ...` | Install `fonttools`. Without it, some blank pages may not be detected |

@@ -123,6 +123,9 @@ REMOVE_BLANK_PAGES = True
 # Tries per file: a dropped connection is retried, continuing where it
 # stopped, waiting 2, 4, 8, ... seconds between tries
 DOWNLOAD_ATTEMPTS = 5
+# Seconds to pause after each downloaded file, to go easy on the website
+# when downloading a big batch (skipped files don't pause)
+DELAY_BETWEEN_FILES = 1.0
 DEBUG_HTML_FILE = os.path.join(BASE_DIR, "debug_page.html")
 
 # --- Filtering ----------------------------------------------------------
@@ -177,4 +180,8 @@ timeout = 60
 # How many times to try each file when the connection drops. Each retry
 # continues where the last one stopped.
 download_attempts = 5
+
+# Seconds to pause after each downloaded file, to go easy on the website
+# when downloading many files. Raise it if a website keeps refusing you.
+delay_between_files = 1
 """

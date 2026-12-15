@@ -8,6 +8,7 @@ subject name (for example "edexcel maths").
 import configparser
 import os
 import re
+import time
 
 from pypdf import PdfReader, PdfWriter
 
@@ -215,11 +216,16 @@ def download_papers(paper_code, papers, provider, backups=()):
                      key=lambda p: (p["year"], p["season"], p["name"]))
 
     failed = 0
+    fetched_any = False
     for paper in ordered:
         name = file_path(base, paper)
         if os.path.exists(name):
             print("Skipping {} (already downloaded)".format(paper["name"]))
             continue
+
+        if fetched_any and config.DELAY_BETWEEN_FILES > 0:
+            time.sleep(config.DELAY_BETWEEN_FILES)  # go easy on the site
+        fetched_any = True
 
         print("Downloading {}{}".format(paper["name"], paper["ext"]
                                         if paper["ext"] != ".pdf" else ""))
@@ -406,10 +412,12 @@ def load_settings():
         config.TIMEOUT = int(section.get("timeout", config.TIMEOUT))
         config.DOWNLOAD_ATTEMPTS = max(1, int(section.get(
             "download_attempts", config.DOWNLOAD_ATTEMPTS)))
+        config.DELAY_BETWEEN_FILES = max(0.0, float(section.get(
+            "delay_between_files", config.DELAY_BETWEEN_FILES)))
     except ValueError:
         raise ValueError("remove_blank_pages and auto_password must be yes "
-                         "or no, and timeout and download_attempts must be "
-                         "numbers") from None
+                         "or no, and timeout, download_attempts and "
+                         "delay_between_files must be numbers") from None
 
 def main():
     """Main Loop"""
