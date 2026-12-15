@@ -15,6 +15,19 @@ Papers are scraped from three sites, with automatic fallback between them:
 
 Forked from [ThundR67/IGCSE-past-paper-downloader](https://github.com/ThundR67/IGCSE-past-paper-downloader).
 
+## What's new in v3.2
+
+- Downloads survive a dropped, stalled or refused connection: the program
+  waits and continues where it stopped instead of skipping the file, and
+  says what went wrong (the site closed the connection, stopped sending
+  data, is busy, ...)
+- Files are fetched in 16 MB pieces, with a progress line for big ones, so
+  long downloads such as 120 MB listening audio hold up on shaky
+  connections
+- Big batches go easier on the site: a short pause between files, longer
+  waits when a site refuses, and `Retry-After` is honoured
+- New settings: `download_attempts` and `delay_between_files`
+
 ## What's new in v3.1
 
 - Each kind of file gets its own folder (inserts, transcripts, grade
@@ -54,7 +67,7 @@ The tool is interactive. A typical download:
 
 ```
 $ python main.py
-IGCSE Past Paper Downloader v3.1
+IGCSE Past Paper Downloader v3.2
 
 Do You Want To Download Past Papers Or Merge Them(download or merge): download
 Paper Code (e.g. 0580, 9709, 9280, 4MA1 - or a name like 'edexcel maths'): 0580

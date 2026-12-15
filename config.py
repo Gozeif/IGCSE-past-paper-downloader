@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 # Shown when the program starts. Release builds replace it with the version
 # from the release tag (see .github/workflows/build-exe.yml).
-VERSION = "3.1"
+VERSION = "3.2"
 
 HEADERS = {
     "User-Agent": (
