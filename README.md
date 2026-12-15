@@ -180,6 +180,20 @@ maps each link to a paper URL, or to `None` for links that aren't papers.
 
 ## Building the exe
 
+Release builds are automated: publishing a GitHub release runs
+[`build-exe.yml`](.github/workflows/build-exe.yml), which builds the exe on
+Windows, smoke-tests it, and attaches `IGCSE-Downloader.exe` and its `.sha256`
+to the release.
+
+The exe's version comes from the release tag: tag `v3.1` builds an exe that
+reports `v3.1`, whatever `VERSION` says in `config.py` (that value is only used
+when running from source). Use tags like `v3.1` or `v4`; a tag that doesn't start
+with a version number fails the build. You can also run the workflow by hand from
+the Actions tab to get a test build as an artifact; it keeps the version from
+`config.py`.
+
+To build locally:
+
 ```sh
 python -m venv .venv-build
 .venv-build\Scripts\activate

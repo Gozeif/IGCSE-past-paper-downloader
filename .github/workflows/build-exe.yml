@@ -1,0 +1,109 @@
+# Builds IGCSE-Downloader.exe with PyInstaller.
+#
+# - Publishing a release: builds from the release's tag, with the program's
+#   version taken from the tag (v3.1 -> 3.1), and attaches the exe and its
+#   SHA-256 checksum to the release.
+# - Run workflow (Actions tab): builds from the chosen branch and keeps the
+#   exe as a downloadable artifact, without touching any release.
+name: Build exe
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to attach files to the release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller==6.22.3
+
+      - name: Set the version from the release tag
+        # The exe shows config.VERSION when it starts. For a release, write
+        # the tag's version there (v3.1 -> 3.1) so the exe always matches its
+        # release. Only this build's copy changes, not the repository.
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $version = $env:TAG -replace '^[vV]', ''
+          if ($version -notmatch '^[0-9][0-9A-Za-z.+-]*$') {
+            throw "The tag '$env:TAG' doesn't look like a version (use something like v3.1)"
+          }
+          $text = Get-Content config.py -Raw
+          $pattern = '(?m)^VERSION = "[^"\r\n]*"'
+          if ([regex]::Matches($text, $pattern).Count -ne 1) {
+            throw "Couldn't find exactly one VERSION line in config.py"
+          }
+          $text = [regex]::Replace($text, $pattern, "VERSION = `"$version`"")
+          Set-Content config.py $text -NoNewline -Encoding utf8
+          "EXPECTED_VERSION=$version" >> $env:GITHUB_ENV
+          Write-Output "Building version $version"
+
+      - name: Build
+        run: pyinstaller --onefile --name IGCSE-Downloader main.py
+
+      - name: Smoke test
+        # Start the exe from an empty folder and ask it to merge a subject
+        # that doesn't exist: it should start, show its version, report the
+        # error and exit, without needing the internet.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "smoke"
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item dist/IGCSE-Downloader.exe $dir
+          Push-Location $dir
+          $output = "merge`nno-such-subject`n`n" | ./IGCSE-Downloader.exe 2>&1 | Out-String
+          Pop-Location
+          Write-Output $output
+          if ($output -notmatch "IGCSE Past Paper Downloader v") {
+            throw "The exe did not start properly"
+          }
+          if ($env:EXPECTED_VERSION -and
+              $output -notmatch [regex]::Escape("Downloader v$($env:EXPECTED_VERSION)") + "\s") {
+            throw "The exe does not show version $env:EXPECTED_VERSION"
+          }
+          if (-not (Test-Path (Join-Path $dir "settings.txt"))) {
+            throw "The exe did not create settings.txt next to itself"
+          }
+
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/IGCSE-Downloader.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  IGCSE-Downloader.exe" | Out-File -Encoding ascii -NoNewline dist/IGCSE-Downloader.exe.sha256
+          Write-Output "SHA-256: $hash"
+          "SHA-256 of IGCSE-Downloader.exe: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: >
+          gh release upload $env:TAG
+          dist/IGCSE-Downloader.exe dist/IGCSE-Downloader.exe.sha256
+          --clobber --repo $env:GITHUB_REPOSITORY
+
+      - name: Keep as an artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IGCSE-Downloader
+          path: |
+            dist/IGCSE-Downloader.exe
+            dist/IGCSE-Downloader.exe.sha256
