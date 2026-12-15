@@ -111,8 +111,14 @@ The folder comes from the file's type code (the `qr` in `0510_w24_qr_21.pdf`)
 via `TYPE_FOLDERS` in `config.py`, or, for files without CIE/Edexcel-style
 names, from words in the name and the page (insert, transcript, grade
 boundaries, ...). Audio is downloaded as MP3 alongside the PDFs; listening
-audio files are large (around 40 MB each), so add `sf` to `skip_types` if you
+audio files are large (40 to 120 MB each), so add `sf` to `skip_types` if you
 don't want them.
+
+Files are downloaded in pieces of 16 MB, each its own request, with a progress
+line for anything bigger. A dropped, stalled or refused request is retried and
+only repeats the piece it happened in (see `download_attempts` below), so a
+shaky connection, or antivirus that holds up long downloads, doesn't lose a
+big file.
 
 ## Providers and fallback
 
@@ -155,7 +161,7 @@ delay_between_files = 1
 | `skip_types` | Type codes to ignore: `er` examiner report, `gt` grade thresholds, `pef` Edexcel examiner feedback, `ir`/`ci` confidential instructions, `sf` listening audio, `qr` transcripts, `in` inserts, `tn`/`rp` speaking tests, ... Empty means download everything |
 | `remove_blank_pages` | Strip pages containing "BLANK PAGE" from downloaded and merged PDFs |
 | `timeout` | HTTP timeout in seconds |
-| `download_attempts` | Tries per file when the connection drops. Each retry continues where the last one stopped (all three sites support resuming), waiting 2, 4, 8, ... seconds in between, or 10, 20, 40, ... seconds when the site refuses (busy, rate limiting, or closing the connection before replying), or longer if it sends `Retry-After` (up to 5 minutes) |
+| `download_attempts` | Failed requests in a row (that got almost none of the file) before a file is given up. Each retry continues where the last one stopped, waiting 2, 4, 8, ... seconds, or 10, 20, 40, ... seconds when the site refuses (busy, rate limiting, or closing the connection before replying), or longer if it sends `Retry-After` (up to 5 minutes) |
 | `delay_between_files` | Seconds to pause after each downloaded file, so big batches go easy on the site. Raise it if a site keeps refusing you |
 
 The `DYNAMICPAPERS_PASSWORD` environment variable (or a `.env` file next to the

@@ -1,5 +1,6 @@
 """HTTP helpers shared by all providers"""
 import os
+import re
 import time
 
 import bs4
@@ -36,6 +37,8 @@ NETWORK_ERRORS = (requests.ConnectionError, requests.Timeout,
 # Server answers that may go away if we wait
 RETRY_STATUSES = (429, 500, 502, 503, 504)
 CHUNK_SIZE = 256 * 1024
+# Files are fetched in pieces of this size, each its own request
+PIECE_SIZE = 16 * 1024 * 1024
 # Seconds before the first retry; each further retry waits twice as long.
 # A site that refuses us (busy, rate limiting, or closing the connection
 # before replying) gets longer breaks, to outlast a typical rate limit
@@ -122,57 +125,114 @@ def _megabytes(size):
     return "{:.1f} MB".format(size / 1024 / 1024)
 
 
+def _size(path):
+    return os.path.getsize(path) if os.path.exists(path) else 0
+
+
+def _total_size(response):
+    """The file's full size from a 206 answer's Content-Range header
+    ("bytes 0-99/1234" -> 1234), or None"""
+    match = re.match(r"bytes \d+-\d+/(\d+)",
+                     response.headers.get("Content-Range", ""))
+    return int(match.group(1)) if match else None
+
+
+class _Progress:
+    """Shows "  32.0 MB of 119.7 MB" on one updating line for files bigger
+    than a piece, so a long download doesn't look stuck"""
+
+    def __init__(self):
+        self.shown = False
+
+    def update(self, have, total):
+        if total and total > PIECE_SIZE:
+            print("\r  {} of {}".format(_megabytes(have), _megabytes(total)),
+                  end="", flush=True)
+            self.shown = True
+
+    def end_line(self):
+        if self.shown:
+            print()
+            self.shown = False
+
+
 def download(url, path, ext=".pdf", attempts=None):
-    """Saves url to path, streaming it to disk. If the connection drops it
-    waits and continues from where it stopped (or starts over if the site
-    can't resume), up to `attempts` tries. Returns None when the file is
-    complete and is really a pdf (or audio for an audio ext), else a short
-    description of what went wrong. path is left behind only on success."""
+    """Saves url to path, in pieces of PIECE_SIZE, each its own request (all
+    three sites support this; a site that sends the whole file at once is
+    fine too). A short request is less exposed to connections that drop,
+    stall or get held up by antivirus scanning on long transfers, and a
+    failure only repeats the piece it happened in. If a request fails it
+    waits and continues where it stopped; it gives up after `attempts`
+    failures in a row that got (almost) none of the file. Returns None when
+    the file is complete and is really a pdf (or audio for an audio ext),
+    else a short description of what went wrong. path is left behind only
+    on success."""
     attempts = attempts or config.DOWNLOAD_ATTEMPTS
     if os.path.exists(path):
         os.remove(path)
 
+    progress = _Progress()
+    total = None       # full size, once the site has told us
+    failures = 0       # failed requests in a row that got (almost) nothing
     problem = None
-    for attempt in range(1, attempts + 1):
-        have = os.path.getsize(path) if os.path.exists(path) else 0
-        headers = {"Range": "bytes={}-".format(have)} if have else {}
+    while True:
+        have = _size(path)
+        if total is not None and have >= total:
+            break
+        headers = {"Range": "bytes={}-{}".format(have, have + PIECE_SIZE - 1)}
         try:
             with DOWNLOAD_SESSION.get(url, stream=True,
                                       timeout=config.TIMEOUT,
                                       headers=headers) as response:
-                if have and response.status_code == 416:
+                status = response.status_code
+                if status == 416 and have:
                     break  # nothing left to fetch: the file is complete
-                if response.status_code in RETRY_STATUSES:
-                    raise SiteBusy(response.status_code,
-                                   _retry_after(response))
-                if response.status_code not in (200, 206):
-                    problem = "HTTP {}".format(response.status_code)
+                if status in RETRY_STATUSES:
+                    raise SiteBusy(status, _retry_after(response))
+                if status not in (200, 206):
+                    problem = "HTTP {}".format(status)
                     break
-                # 206: the site resumed; 200: it sent the whole file again
-                mode = "ab" if response.status_code == 206 else "wb"
+                if status == 206:
+                    total = _total_size(response) or total
+                    mode = "ab"
+                else:  # the site ignores pieces and sends the whole file
+                    total = int(response.headers.get("Content-Length") or 0)
+                    mode = "wb"
                 with open(path, mode) as file:
                     for chunk in response.iter_content(CHUNK_SIZE):
                         file.write(chunk)
-            problem = None
-            break
+                        progress.update(_size(path), total)
+            failures = 0
+            if status == 200:
+                break  # the whole file has arrived
+            if total is None and _size(path) - have < PIECE_SIZE:
+                break  # no size given, but this piece was the last one
         except NETWORK_ERRORS as error:
+            # a request that still got some of the file through counts as
+            # progress: a shaky connection that keeps moving isn't given up
+            failures = 1 if _size(path) - have >= CHUNK_SIZE else failures + 1
             problem = describe_error(error)
-            if attempt == attempts:
+            progress.end_line()
+            if failures >= attempts:
                 problem = "{} ({} tries)".format(problem, attempts)
                 break
             refused = isinstance(error, SiteBusy) or problem.startswith(
                 "the website closed the connection")
             wait = (FIRST_WAIT_REFUSED if refused else FIRST_WAIT) * 2 ** (
-                attempt - 1)
+                failures - 1)
             if getattr(error, "retry_after", None):
                 wait = max(wait, error.retry_after)
             wait = min(wait, MAX_WAIT)
-            have = os.path.getsize(path) if os.path.exists(path) else 0
+            have = _size(path)
             print("  {}, trying again in {} s{}".format(
                 problem, wait,
                 " ({} so far)".format(_megabytes(have)) if have else ""))
             time.sleep(wait)
+            problem = None
+    progress.end_line()
 
+    if problem is None and total and _size(path) != total:
+        problem = "the file arrived incomplete"
     if problem is None:
         with open(path, "rb") as file:
             head = file.read(16)
