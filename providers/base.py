@@ -24,9 +24,9 @@ class Provider:
         exception if the subject page has no papers at all."""
         raise NotImplementedError
 
-    def fetch_pdf(self, paper):
-        """Downloads one of this provider's papers; check the result with
-        web.is_pdf"""
+    def fetch_file(self, paper):
+        """Downloads one of this provider's files (a pdf, or audio); check
+        the result with web.is_valid(response, paper["ext"])"""
         return web.fetch(paper["url"])
 
     def url_for(self, paper):

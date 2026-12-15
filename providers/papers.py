@@ -14,12 +14,23 @@ CIE_RE = re.compile(
 EDEXCEL_RE = re.compile(
     r"(?P<code>[A-Z0-9]{4,5})[_-](?P<paper>[0-9A-Z]+)[_-](?P<type>[a-z]+)[_-]"
     r"(?P<date>\d{8})", re.IGNORECASE)
-EDEXCEL_TYPES = {"que": "qp", "rms": "ms", "msc": "ms"}
+EDEXCEL_TYPES = {"que": "qp", "rms": "ms", "msc": "ms", "ins": "in"}
 
 YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 # 2024-06 in names such as 2024-unit1-2024-06-PH01-qp
 YEAR_MONTH_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})[-_](0[1-9]|1[0-2])(?!\d)")
-OTHER_TYPES = {"er": r"examiner'?s? reports?", "gt": r"grade thresholds?"}
+# Words that give away the type of a file with no standard name (AQA, OCR,
+# ...), looked for in its name and the text around its link
+OTHER_TYPES = {
+    "in": r"inserts?|(?:resource|source) booklets?",
+    "qr": r"(?:tape)?transcripts?|tapescripts?",
+    "er": r"examiner'?s? (?:reports?|feedback)|principal examiner",
+    "gt": r"grade (?:thresholds?|boundar(?:y|ies))",
+    "stats": r"results? (?:snapshots?|statistics)",   # -> the other folder
+}
+# Parts of a file name that give its type, e.g. AQA-9630-Unit-5-PH05-IN-JUN26.
+# Matched in capitals only, so the word "in" in a title doesn't count.
+NAME_TOKEN_TYPES = {"IN": "in", "INS": "in"}
 MONTH_RE = (r"(?<![a-z])(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|"
             r"june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|"
             r"nov(?:ember)?|dec(?:ember)?)(?![a-z])")
@@ -37,18 +48,53 @@ def year_from_yy(yy):
     return 2000 + yy if yy < 70 else 1900 + yy
 
 
-def make_paper(stem, url, year, season, paper_type, variant):
-    """A paper as the rest of the program uses it"""
+def extension_of(url):
+    """".pdf" or an audio extension such as ".mp3" for a downloadable file,
+    else "" """
+    path = unquote(urlparse(url).path).rstrip("/")
+    ext = os.path.splitext(path)[1].lower()
+    return ext if ext == ".pdf" or ext in config.AUDIO_EXTENSIONS else ""
+
+
+def is_audio(ext):
+    """True for an audio file extension"""
+    return ext in config.AUDIO_EXTENSIONS
+
+
+def folder_for(paper_type, ext):
+    """The download folder of a file: audio in its own folder, everything
+    else by type (question papers, mark schemes, inserts, ...)"""
+    if is_audio(ext):
+        return config.AUDIO_FOLDER
+    return config.TYPE_FOLDERS.get(paper_type, config.OTHER_FOLDER)
+
+
+def make_paper(stem, url, year, season, paper_type, variant, ext=None):
+    """A paper as the rest of the program uses it. ext is taken from the
+    url unless given (".pdf" if the url doesn't say)."""
+    ext = ext or extension_of(url) or ".pdf"
     return {
         "name": stem,
         "url": url,
+        "ext": ext,
         "year": year,
         "season": season,
         "type": paper_type,
         "variant": variant,
-        "folder": (config.MARK_SCHEME_FOLDER if paper_type == "ms"
-                   else config.QUESTION_PAPERS_FOLDER),
+        "folder": folder_for(paper_type, ext),
     }
+
+
+def standard_type(stem):
+    """Type of a file with a CIE or Edexcel name, or None for other names"""
+    match = CIE_RE.fullmatch(stem)
+    if match:
+        return match["type"].lower()
+    match = EDEXCEL_RE.match(stem)
+    if match:
+        kind = match["type"].lower()
+        return EDEXCEL_TYPES.get(kind, kind)
+    return None
 
 
 def stem_of(url):
@@ -149,8 +195,11 @@ def parse_paper(url, text, link=None, stem=None):
         r"(?<![a-z])(ms|rms|msc|mark ?scheme|markscheme|marking)(?![a-z])",
         haystack) else "qp"
     for kind, words in OTHER_TYPES.items():
-        if re.search(r"(?<![a-z])" + words + r"(?![a-z])", haystack):
+        if re.search(r"(?<![a-z])(?:" + words + r")(?![a-z])", haystack):
             paper_type = kind
+    for token in re.split(r"[-_\s.]+", stem):
+        if token in NAME_TOKEN_TYPES:
+            paper_type = NAME_TOKEN_TYPES[token]
     for banned in config.BANNED_PAPER_TYPES:
         if re.search(r"(?<![a-z])" + banned + r"(?![a-z])", haystack):
             paper_type = banned
@@ -159,13 +208,13 @@ def parse_paper(url, text, link=None, stem=None):
     return make_paper(stem, url, year, season, paper_type, "")
 
 
-def pdf_link(base_url, href):
-    """The default link test: a link to a .pdf file"""
+def file_link(base_url, href):
+    """The default link test: a link to a pdf or an audio file"""
     url = urljoin(base_url, href)
-    return url if urlparse(url).path.lower().endswith(".pdf") else None
+    return url if extension_of(url) else None
 
 
-def collect_papers(soup, base_url, start_year, end_year, link_url=pdf_link):
+def collect_papers(soup, base_url, start_year, end_year, link_url=file_link):
     """Returns {name: paper} for every paper linked on a page whose year is in
     range. link_url(base_url, href) gives the paper url of a link, or None
     if the link is not a paper."""

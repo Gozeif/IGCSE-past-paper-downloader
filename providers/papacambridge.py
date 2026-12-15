@@ -17,7 +17,7 @@ LEVELS = {
     "O Level": SITE_URL + "papers/caie/o-level",
     "AS & A Level": SITE_URL + "papers/caie/as-and-a-level",
 }
-UPLOAD_URL = SITE_URL + "directories/CAIE/CAIE-pastpapers/upload/{}.pdf"
+UPLOAD_URL = SITE_URL + "directories/CAIE/CAIE-pastpapers/upload/{}{}"
 SESSION_RE = re.compile(r"-(?P<year>(?:19|20)\d{2})(?:-[a-z-]+)?/?$",
                         re.IGNORECASE)
 
@@ -35,7 +35,7 @@ def file_link(base_url, href):
     if parsed.path.endswith("download_file.php"):
         files = parse_qs(parsed.query).get("files")
         url = files[0] if files else None
-    if url and urlparse(url).path.lower().endswith(".pdf"):
+    if url and paperlib.extension_of(url):
         return url
     return None
 
@@ -106,5 +106,5 @@ class PapaCambridge(Provider):
 
     def url_for(self, paper):
         if paperlib.CIE_RE.fullmatch(paper["name"]):
-            return UPLOAD_URL.format(paper["name"])
+            return UPLOAD_URL.format(paper["name"], paper["ext"])
         return None

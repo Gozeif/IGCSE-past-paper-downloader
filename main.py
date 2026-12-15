@@ -13,6 +13,7 @@ from pypdf import PdfReader, PdfWriter
 
 import config
 import providers
+from providers import papers as paperlib
 from providers import web
 
 
@@ -133,11 +134,15 @@ def fetch_paper(paper, provider, backups):
     provider that knows where the same file is. Returns the response, or
     None if every attempt failed."""
     try:
-        response = provider.fetch_pdf(paper)
-        if web.is_pdf(response):
+        response = provider.fetch_file(paper)
+        if web.is_valid(response, paper["ext"]):
             return response
-        problem = ("not a PDF" if response.status_code == 200
-                   else "HTTP {}".format(response.status_code))
+        if response.status_code != 200:
+            problem = "HTTP {}".format(response.status_code)
+        elif paper["ext"] == ".pdf":
+            problem = "not a PDF"
+        else:
+            problem = "not an audio file"
     except Exception as error:  # pylint: disable=broad-except
         problem = str(error) or type(error).__name__
 
@@ -149,7 +154,7 @@ def fetch_paper(paper, provider, backups):
             response = web.fetch(url)
         except Exception:  # pylint: disable=broad-except
             continue
-        if web.is_pdf(response):
+        if web.is_valid(response, paper["ext"]):
             print("  ({} failed: {}; got it from {})".format(
                 provider.name, problem, backup.name))
             return response
@@ -158,12 +163,52 @@ def fetch_paper(paper, provider, backups):
     return None
 
 
+def file_path(base, paper):
+    """Where a downloaded paper is saved, e.g.
+    <base>/question_papers/2024_0580_s24_qp_12.pdf"""
+    safe_name = re.sub(r'[<>:"/\\|?*\s]+', "_", paper["name"])
+    return os.path.join(base, paper["folder"], "{}_{}{}".format(
+        paper["year"], safe_name, paper["ext"]))
+
+
+def tidy_folders(base):
+    """Moves files that versions before 3.1 saved in question_papers although
+    they aren't question papers (inserts, transcripts, grade thresholds, ...)
+    into their own folders, so they are neither merged nor downloaded again.
+    Only files with standard CIE or Edexcel names are moved."""
+    source = os.path.join(base, config.QUESTION_PAPERS_FOLDER)
+    if not os.path.isdir(source):
+        return
+
+    moved = 0
+    for file_name in sorted(os.listdir(source)):
+        stem, ext = os.path.splitext(file_name)
+        if ext.lower() != ".pdf":
+            continue
+        kind = paperlib.standard_type(re.sub(r"^\d{4}_", "", stem))
+        target = paperlib.folder_for(kind, ".pdf") if kind else None
+        if target in (None, config.QUESTION_PAPERS_FOLDER):
+            continue
+
+        mkdir(os.path.join(base, target))
+        destination = os.path.join(base, target, file_name)
+        if os.path.exists(destination):
+            os.remove(os.path.join(source, file_name))
+        else:
+            os.replace(os.path.join(source, file_name), destination)
+        moved += 1
+
+    if moved:
+        print("Moved {} file(s) that aren't question papers out of {}".format(
+            moved, config.QUESTION_PAPERS_FOLDER))
+
+
 def download_papers(paper_code, papers, provider, backups=()):
     """Downloads all papers (a dict of paper dicts) from a provider, trying
-    the backup providers for any paper that fails"""
+    the backup providers for any paper that fails. Each kind of file goes to
+    its own folder: question_papers, mark_scheme, audio, inserts, ..."""
     base = os.path.join(config.DATA_FOLDER, folder_name(paper_code))
-    mkdir(os.path.join(base, config.QUESTION_PAPERS_FOLDER))
-    mkdir(os.path.join(base, config.MARK_SCHEME_FOLDER))
+    tidy_folders(base)
 
     # Oldest first. Season letters sort chronologically (j < m < s < r < w).
     ordered = sorted(papers.values(),
@@ -171,24 +216,25 @@ def download_papers(paper_code, papers, provider, backups=()):
 
     failed = 0
     for paper in ordered:
-        safe_name = re.sub(r'[<>:"/\\|?*\s]+', "_", paper["name"])
-        name = os.path.join(base, paper["folder"],
-                            "{}_{}.pdf".format(paper["year"], safe_name))
-
+        name = file_path(base, paper)
         if os.path.exists(name):
             print("Skipping {} (already downloaded)".format(paper["name"]))
             continue
 
-        print("Downloading {}".format(paper["name"]))
+        print("Downloading {}{}".format(paper["name"], paper["ext"]
+                                        if paper["ext"] != ".pdf" else ""))
         response = fetch_paper(paper, provider, backups)
         if response is None:
             failed += 1
             continue
 
+        # the provider may have found another kind of file than expected
+        name = file_path(base, paper)
+        mkdir(os.path.dirname(name))
         with open(name + "_temp", "wb") as file:
             file.write(response.content)
 
-        if not config.REMOVE_BLANK_PAGES:
+        if paper["ext"] != ".pdf" or not config.REMOVE_BLANK_PAGES:
             os.replace(name + "_temp", name)
             continue
 
@@ -283,6 +329,10 @@ def merge():
     os.chdir(config.DATA_FOLDER)
 
     os.chdir(folder_name(paper_code))
+    tidy_folders(".")
+    if not os.path.isdir(config.QUESTION_PAPERS_FOLDER):
+        raise Exception("No question papers downloaded for '{}'".format(
+            paper_code))
     mkdir(config.MERGED_FOLDER)
 
     merger = pdf_merge(config.QUESTION_PAPERS_FOLDER)

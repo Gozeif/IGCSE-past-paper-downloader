@@ -29,7 +29,7 @@ def list_url(folder):
 
 def read_listing(folder):
     """(sub-folders, files) of a folder: names of sub-folders and the urls
-    of pdf files"""
+    of pdf and audio files"""
     soup = web.get_soup(list_url(folder))
     folders, files = [], []
     for link in soup.find_all("a", href=True):
@@ -45,7 +45,7 @@ def read_listing(folder):
         else:
             url = urljoin(SITE_URL, href)
             if (urlparse(url).netloc == urlparse(SITE_URL).netloc
-                    and urlparse(url).path.lower().endswith(".pdf")
+                    and paperlib.extension_of(url)
                     and url not in files):
                 files.append(url)
     return folders, files

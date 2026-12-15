@@ -10,8 +10,8 @@ from . import papers as paperlib
 from . import web
 from .base import Provider
 
-# Paper pages: /paper/2026/11/<name>/, whose PDF is
-# /wp-content/uploads/2026/11/<name>.pdf
+# Paper pages: /paper/2026/11/<name>/, whose file is usually
+# /wp-content/uploads/2026/11/<name>.pdf (or .mp3 for listening audio)
 PAPER_PAGE_RE = re.compile(
     r"/paper/(?P<yyyy>\d{4})/(?P<mm>\d{2})/(?P<slug>[^/]+)/?$")
 
@@ -174,24 +174,28 @@ def get_page(url):
 # --------------------------------------------------------------------------
 # Papers
 # --------------------------------------------------------------------------
+# Type codes of listening audio, whose paper pages hold an mp3, not a pdf
+AUDIO_TYPES = {"sf", "su"}
+
+
 def paper_link(base_url, href):
-    """A link to a pdf, or to a paper page that shows one"""
+    """A link to a pdf or audio file, or to a paper page that shows one"""
     url = urljoin(base_url, href)
-    path = urlparse(url).path
-    if path.lower().endswith(".pdf") or PAPER_PAGE_RE.search(path):
+    if paperlib.extension_of(url) or PAPER_PAGE_RE.search(urlparse(url).path):
         return url
     return None
 
 
-def pdf_url(url):
-    """The pdf of a paper page (derived from its address), or the url as is"""
+def file_url(url, ext=".pdf"):
+    """The file of a paper page (derived from its address), or the url as
+    is"""
     parsed = urlparse(url)
     match = PAPER_PAGE_RE.search(parsed.path)
     if match is None:
         return url
-    return "{}://{}/wp-content/uploads/{}/{}/{}.pdf".format(
+    return "{}://{}/wp-content/uploads/{}/{}/{}{}".format(
         parsed.scheme, parsed.netloc, match["yyyy"], match["mm"],
-        match["slug"])
+        match["slug"], ext)
 
 
 class DynamicPapers(Provider):
@@ -242,20 +246,42 @@ class DynamicPapers(Provider):
                 "No papers found in {}. The page layout may differ from what "
                 "the script expects - see {}".format(subject_url,
                                                      config.DEBUG_HTML_FILE))
+
+        # A paper page doesn't say what it holds: listening audio (CIE "sf"
+        # files) is an mp3, everything else a pdf
+        for paper in papers.values():
+            if (paper["type"] in AUDIO_TYPES
+                    and PAPER_PAGE_RE.search(urlparse(paper["url"]).path)):
+                paper["ext"] = ".mp3"
+                paper["folder"] = paperlib.folder_for(paper["type"], ".mp3")
         return papers
 
-    def fetch_pdf(self, paper):
-        """A paper page is tried at its usual pdf address first; if that
-        fails, the page is opened to find its pdf link."""
+    def fetch_file(self, paper):
+        """A paper page is tried at its usual file address first; if that
+        fails, the page is opened to find its file. If the page's file is of
+        another kind than expected (e.g. .m4a audio), paper["ext"] and
+        paper["folder"] are updated to match."""
         url = paper["url"]
-        direct = pdf_url(url)
+        direct = file_url(url, paper["ext"])
         response = web.fetch(direct)
-        if web.is_pdf(response) or direct == url:
+        if web.is_valid(response, paper["ext"]) or direct == url:
             return response
 
-        soup = get_page(url)
-        for link in soup.find_all("a", href=True):
+        links = []
+        for link in get_page(url).find_all("a", href=True):
             found = urljoin(url, link["href"])
-            if urlparse(found).path.lower().endswith(".pdf"):
-                return web.fetch(found)
+            ext = paperlib.extension_of(found)
+            if ext and found not in links:
+                links.append(found)
+        # the expected kind first, then any other file on the page
+        links.sort(key=lambda found: paperlib.extension_of(found)
+                   != paper["ext"])
+        for found in links:
+            ext = paperlib.extension_of(found)
+            candidate = web.fetch(found)
+            if web.is_valid(candidate, ext):
+                if ext != paper["ext"]:
+                    paper["ext"] = ext
+                    paper["folder"] = paperlib.folder_for(paper["type"], ext)
+                return candidate
         return response

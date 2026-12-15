@@ -90,6 +90,32 @@ DATA_FOLDER = os.path.join(BASE_DIR, "IGCSE downloads")
 SETTINGS_FILE = os.path.join(BASE_DIR, "settings.txt")
 MARK_SCHEME_FOLDER = "mark_scheme"
 QUESTION_PAPERS_FOLDER = "question_papers"
+AUDIO_FOLDER = "audio"
+OTHER_FOLDER = "other"
+# Folder for each kind of file, by its type code (the "qp" in
+# 0580_s24_qp_12.pdf). Only question_papers is merged. Audio files go to
+# AUDIO_FOLDER whatever their code; codes not listed here go to OTHER_FOLDER.
+TYPE_FOLDERS = {
+    "qp": QUESTION_PAPERS_FOLDER,
+    "ms": MARK_SCHEME_FOLDER,
+    "in": "inserts",                    # inserts, resource booklets
+    "qr": "transcripts",                # listening transcripts
+    "ts": "transcripts",
+    "qt": "transcripts",
+    "tn": "speaking",                   # speaking test teacher's notes
+    "rp": "speaking",                   # speaking test role-play cards
+    "ci": "confidential_instructions",  # practical / exam setup
+    "ir": "confidential_instructions",
+    "pm": "pre_release",                # pre-release material
+    "er": "examiner_reports",
+    "pef": "examiner_reports",          # Edexcel examiner feedback
+    "gt": "grade_thresholds",
+    "sp": "specimens",                  # specimen paper, mark scheme, insert
+    "sm": "specimens",
+    "si": "specimens",
+}
+# Downloaded besides PDFs: listening audio
+AUDIO_EXTENSIONS = (".mp3", ".m4a", ".wav", ".ogg")
 MERGED_FOLDER = "MERGED"
 MERGED_FILE = "merged.pdf"
 MERGED_TEMP_FILE = "merged_temp.pdf"
@@ -133,8 +159,10 @@ provider_order = dynamicpapers papacambridge xtremepapers
 # Where papers are saved. A plain name is created next to the program.
 downloads_folder = IGCSE downloads
 
-# File types that are never downloaded (examiner reports, grade thresholds...)
-# Separate with spaces. Leave empty to download everything.
+# File types that are never downloaded, separated by spaces. Leave empty to
+# download everything. Common ones: er examiner reports, gt grade thresholds,
+# pef Edexcel examiner feedback, ir/ci confidential instructions, sf listening
+# audio (large files), qr transcripts, in inserts, tn/rp speaking tests.
 skip_types = ir gt er pef
 
 # Remove "BLANK PAGE" pages from downloaded and merged PDFs (yes or no)

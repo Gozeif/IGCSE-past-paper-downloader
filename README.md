@@ -1,8 +1,9 @@
 # IGCSE Past Paper Downloader
 
-A command-line tool that bulk-downloads past papers and mark schemes for a
-subject across a range of years, and can merge the question papers into a
-single PDF. Supports CIE, Edexcel, AQA and OCR.
+A command-line tool that bulk-downloads past papers, mark schemes and their
+supporting files (inserts, listening audio and transcripts, ...) for a subject
+across a range of years, sorted into a folder per kind of file, and can merge
+the question papers into a single PDF. Supports CIE, Edexcel, AQA and OCR.
 
 Papers are scraped from three sites, with automatic fallback between them:
 
@@ -13,6 +14,15 @@ Papers are scraped from three sites, with automatic fallback between them:
 | `xtremepapers` | [papers.xtremepape.rs](https://papers.xtremepape.rs/) | CIE, Edexcel | |
 
 Forked from [ThundR67/IGCSE-past-paper-downloader](https://github.com/ThundR67/IGCSE-past-paper-downloader).
+
+## Not yet released
+
+- Each kind of file gets its own folder (inserts, transcripts, grade
+  thresholds, ...). Before, everything that wasn't a mark scheme went into
+  `question_papers` and was merged with the question papers. Files that an
+  earlier version put there are moved automatically.
+- Listening audio (MP3) is downloaded
+- AQA/OCR grade boundaries, inserts and transcripts are recognised
 
 ## What's new in v3
 
@@ -73,18 +83,36 @@ Downloading 0580_m24_ms_12
   give a number or a provider name.
 - Re-running is idempotent: files that already exist are skipped.
 
-`merge` concatenates a subject's question papers (oldest first, mark schemes
-excluded) into `MERGED/merged.pdf`.
+`merge` concatenates a subject's question papers (oldest first; nothing from
+the other folders) into `MERGED/merged.pdf`.
 
-Output layout:
+Output layout, one folder per kind of file (only the ones a subject has are
+created):
 
 ```
 IGCSE downloads/
-  0580/
-    question_papers/   2024_0580_s24_qp_12.pdf ...
-    mark_scheme/       2024_0580_s24_ms_12.pdf ...
+  0510/
+    question_papers/            2024_0510_w24_qp_21.pdf ...
+    mark_scheme/                2024_0510_w24_ms_21.pdf ...
+    audio/                      2024_0510_w24_sf_21.mp3 ...   listening audio
+    transcripts/                2024_0510_w24_qr_21.pdf ...   listening transcripts
+    inserts/                    inserts and resource booklets
+    speaking/                   speaking test notes and role-play cards
+    confidential_instructions/  practical and exam setup instructions
+    pre_release/                pre-release material
+    examiner_reports/           (skipped by default)
+    grade_thresholds/           (skipped by default)
+    specimens/                  specimen papers
+    other/                      anything else (syllabuses, statistics, ...)
     MERGED/merged.pdf
 ```
+
+The folder comes from the file's type code (the `qr` in `0510_w24_qr_21.pdf`)
+via `TYPE_FOLDERS` in `config.py`, or, for files without CIE/Edexcel-style
+names, from words in the name and the page (insert, transcript, grade
+boundaries, ...). Audio is downloaded as MP3 alongside the PDFs; listening
+audio files are large (around 40 MB each), so add `sf` to `skip_types` if you
+don't want them.
 
 ## Providers and fallback
 
@@ -122,7 +150,7 @@ timeout = 60
 | `provider` | Default answer to the website prompt: `auto` or a provider name |
 | `provider_order` | Order for `auto`. Providers not listed are appended |
 | `downloads_folder` | Relative to the program, or an absolute path |
-| `skip_types` | Paper types to ignore: `er` examiner report, `gt` grade thresholds, `pef` Edexcel examiner feedback, ... Empty means download everything |
+| `skip_types` | Type codes to ignore: `er` examiner report, `gt` grade thresholds, `pef` Edexcel examiner feedback, `ir`/`ci` confidential instructions, `sf` listening audio, `qr` transcripts, `in` inserts, `tn`/`rp` speaking tests, ... Empty means download everything |
 | `remove_blank_pages` | Strip pages containing "BLANK PAGE" from downloaded and merged PDFs |
 | `timeout` | HTTP timeout in seconds |
 
@@ -130,8 +158,9 @@ The `DYNAMICPAPERS_PASSWORD` environment variable (or a `.env` file next to the
 program) takes precedence over `password`.
 
 Lower-level options live in `config.py`: the dynamicpapers.com board paths
-(`BOARD_PATHS`), the Edexcel code-to-name map (`EDEXCEL_CODES`), folder names and
-prompts.
+(`BOARD_PATHS`), the Edexcel code-to-name map (`EDEXCEL_CODES`), the folder for
+each type code (`TYPE_FOLDERS`), the audio extensions that are downloaded
+(`AUDIO_EXTENSIONS`), folder names and prompts.
 
 ## Project layout
 
@@ -148,8 +177,8 @@ providers/
   xtremepapers.py
 ```
 
-Papers are plain dicts (`name`, `url`, `year`, `season`, `type`, `variant`,
-`folder`). Seasons are single letters that sort chronologically:
+Papers are plain dicts (`name`, `url`, `ext`, `year`, `season`, `type`,
+`variant`, `folder`); `ext` is `.pdf` or an audio extension such as `.mp3`. Seasons are single letters that sort chronologically:
 `j` (Jan), `m` (Mar), `s` (May/Jun), `r` (Aug), `w` (Oct/Nov), and `x` when the
 season is unknown.
 
@@ -171,12 +200,13 @@ class MySite(Provider):
         """-> {name: paper}; build papers with papers.parse_paper()/make_paper()"""
 
     # optional
-    def fetch_pdf(self, paper): ...  # default: GET paper["url"]
+    def fetch_file(self, paper): ... # default: GET paper["url"]
     def url_for(self, paper): ...    # this site's URL for another site's paper, or None
 ```
 
 `papers.collect_papers()` handles most pages: give it a soup and a function that
-maps each link to a paper URL, or to `None` for links that aren't papers.
+maps each link to a paper URL, or to `None` for links that aren't papers (by
+default, links to PDF and audio files are papers).
 
 ## Building the exe
 
