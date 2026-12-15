@@ -1,68 +1,109 @@
 # IGCSE Past Paper Downloader
 
-Download past papers and mark schemes for a whole subject in one go, then
-optionally merge them into a single PDF. Papers come from one of three
-websites, and if one of them is down or has changed, the program moves on
-to the next:
+A command-line tool that bulk-downloads past papers and mark schemes for a
+subject across a range of years, and can merge the question papers into a
+single PDF. Supports CIE, Edexcel, AQA and OCR.
 
-| Website | Exam boards | Password |
-|---|---|---|
-| [dynamicpapers.com](https://dynamicpapers.com/) | CIE, Edexcel, AQA, OCR | yes, fetched automatically |
-| [PapaCambridge](https://pastpapers.papacambridge.com/) | CIE | no |
-| [XtremePapers](https://papers.xtremepape.rs/) | CIE, Edexcel | no |
+Papers are scraped from three sites, with automatic fallback between them:
 
-> Forked from [ThundR67/IGCSE-past-paper-downloader](https://github.com/ThundR67/IGCSE-past-paper-downloader)
-> and rewritten to use dynamicpapers.com.
+| Provider | Site | Boards | Notes |
+|---|---|---|---|
+| `dynamicpapers` | [dynamicpapers.com](https://dynamicpapers.com/) | CIE, Edexcel, AQA, OCR | Password-protected; the free password is fetched automatically |
+| `papacambridge` | [pastpapers.papacambridge.com](https://pastpapers.papacambridge.com/) | CIE | |
+| `xtremepapers` | [papers.xtremepape.rs](https://papers.xtremepape.rs/) | CIE, Edexcel | |
+
+Forked from [ThundR67/IGCSE-past-paper-downloader](https://github.com/ThundR67/IGCSE-past-paper-downloader).
 
 ## What's new in v3
 
-- Works with the redesigned dynamicpapers.com (new menu, search and paper
-  pages). Version 2 can no longer find subjects or papers on the site.
-- Choose the website to download from, or let the program try each one in
-  turn (`auto`). A file that fails to download is fetched from another
-  website when that website has the same file.
-- dynamicpapers.com's free password is fetched automatically, so you no
-  longer need to look it up.
-- OCR subjects on dynamicpapers.com.
+- Updated for the dynamicpapers.com redesign (v2 no longer finds anything there)
+- PapaCambridge and XtremePapers providers, with fallback between providers
+- Automatic dynamicpapers.com password
+- OCR subjects
 
-## Features
+## Install
 
-- Download a subject's question papers and mark schemes between a start and end year
-- Three websites to choose from, with automatic fallback when one fails
-- Look a subject up by paper code (`0580`, `9709`, `4MA1`, ...) or by name (`edexcel maths`)
-- Exclude paper variants you don't need, for example the practical papers
-- Skips files you already downloaded, so you can re-run it safely
-- Removes "BLANK PAGE" pages from PDFs (can be turned off)
-- Merge all of a subject's question papers into one PDF
-- A `settings.txt` file for your password and preferences
-- Can be built into a single Windows `.exe`
+**Windows:** grab `IGCSE-Downloader.exe` from [Releases](../../releases) and run it
+from a folder of its own. It's a standalone PyInstaller build. It isn't code
+signed, so SmartScreen will warn on first run.
 
-## Getting started
+**From source** (Python 3.9+):
 
-There are two ways to run it.
-
-**Windows exe:** download `IGCSE-Downloader.exe` from the
-[Releases](../../releases) page, put it in a folder of its own and double-click
-it. Nothing else needs to be installed. Windows may warn about an unknown
-publisher the first time, see [Troubleshooting](#troubleshooting).
-
-**From source:** you need Python 3.9 or newer.
-
-```
+```sh
+git clone https://github.com/Gozeif/IGCSE-past-paper-downloader.git
+cd IGCSE-past-paper-downloader
+python -m venv .venv
+.venv\Scripts\activate          # or: source .venv/bin/activate
 pip install -r requirements.txt
 python main.py
 ```
 
-The first time you run it, the program creates a `settings.txt` file next to
-itself (next to the exe, or next to `main.py`) and then carries on as normal.
+## Usage
 
-## Settings
-
-Your password and preferences live in `settings.txt`, in the same folder as the
-program. Open it in Notepad, change what you need and save it. The changes apply
-the next time you start the program.
+The tool is interactive. A typical download:
 
 ```
+$ python main.py
+IGCSE Past Paper Downloader v3.0
+
+Do You Want To Download Past Papers Or Merge Them(download or merge): download
+Paper Code (e.g. 0580, 9709, 9280, 4MA1 - or a name like 'edexcel maths'): 0580
+Start Year: 2024
+End Year: 2024
+Do you want to exclude certain paper code (yes or no): no
+Websites to download from:
+  [1] Dynamic Papers (dynamicpapers.com) - CIE, Edexcel, AQA, OCR
+  [2] PapaCambridge (pastpapers.papacambridge.com) - CIE
+  [3] XtremePapers (papers.xtremepape.rs) - CIE, Edexcel
+Website (number or name, or Enter for auto):
+Looking on Dynamic Papers (dynamicpapers.com)...
+Using: Cambridge IGCSE > Maths (0580 / 0980) (https://dynamicpapers.com/...)
+Got the site password from dynamicpapers.com
+Found 72 files on dynamicpapers
+Downloading 0580_m24_ms_12
+...
+```
+
+- **Subject:** a syllabus code (`0580`, `9709`, `4MA1`) or words from the
+  subject name (`edexcel maths`). When several subjects match, you can pick
+  one, several (`1,3`) or `all`.
+- **Excluding variants:** answer `yes` to skip variant codes per season, e.g.
+  `51 52 53` to drop the CIE Physics practicals.
+- **Website:** Enter uses the `provider` setting (default `auto`). You can also
+  give a number or a provider name.
+- Re-running is idempotent: files that already exist are skipped.
+
+`merge` concatenates a subject's question papers (oldest first, mark schemes
+excluded) into `MERGED/merged.pdf`.
+
+Output layout:
+
+```
+IGCSE downloads/
+  0580/
+    question_papers/   2024_0580_s24_qp_12.pdf ...
+    mark_scheme/       2024_0580_s24_ms_12.pdf ...
+    MERGED/merged.pdf
+```
+
+## Providers and fallback
+
+With `auto`, providers are tried in `provider_order` until one finds the subject
+and returns papers for the requested years. A provider that is down, has
+changed its layout, or doesn't carry the subject is skipped.
+
+Independently of that, each file that fails to download is retried on the other
+providers via `Provider.url_for()`. Currently only PapaCambridge implements it,
+for CIE papers, which share the same file names everywhere (e.g.
+`0580_s24_qp_12`). Because file names are the same across providers, you can
+switch providers between runs without getting duplicates.
+
+## Configuration
+
+`settings.txt` is created next to the program (the exe or `main.py`) on first
+run:
+
+```ini
 [settings]
 password =
 auto_password = yes
@@ -74,205 +115,98 @@ remove_blank_pages = yes
 timeout = 60
 ```
 
-| Setting | What it does | Default |
-|---|---|---|
-| `password` | The password for dynamicpapers.com. Leave it empty to use the free password the site hands out | empty |
-| `auto_password` | `yes` or `no`: when no password is set (or the saved one stops working), get the site's current password automatically. With `no` you are asked for it | `yes` |
-| `provider` | The website suggested when you download: `auto`, `dynamicpapers`, `papacambridge` or `xtremepapers`. You can pick another one each time | `auto` |
-| `provider_order` | The order `auto` tries the websites in, separated by spaces. Websites you leave out are tried last | `dynamicpapers papacambridge xtremepapers` |
-| `downloads_folder` | Where papers are saved. A plain name is created next to the program, or give a full path such as `D:\Papers` | `IGCSE downloads` |
-| `skip_types` | File types that are never downloaded (examiner reports, grade thresholds, ...), separated by spaces. Leave empty to download everything | `ir gt er pef` |
-| `remove_blank_pages` | `yes` or `no`: remove "BLANK PAGE" pages from downloaded and merged PDFs | `yes` |
-| `timeout` | Seconds to wait for the site before giving up on a request | `60` |
-
-Lines starting with `#` are comments. A setting you delete falls back to its
-default. If the file can't be read, the program tells you what is wrong.
-
-### Websites
-
-When you download, the program lists the websites and asks which one to use.
-Press Enter to use the `provider` from `settings.txt` (`auto` unless you
-changed it), or type a number or name.
-
-- **auto** looks for the subject on each website in turn (in the order of
-  `provider_order`) and downloads from the first one that has papers for the
-  years you asked for. If a website is down, has changed its layout, or
-  doesn't have the subject, the next one is tried.
-- **A single website** downloads only from that one.
-
-Either way, if a single file fails to download, the program tries to get the
-same file from another website. This works for CIE papers, which have the same
-file name everywhere. Files from different websites end up in the same folders,
-and files you already have are skipped, so you can switch websites between runs.
-
-PapaCambridge and XtremePapers only have CIE (and, for XtremePapers, Edexcel)
-papers, so AQA and OCR subjects come from dynamicpapers.com only.
-
-### The site password
-
-The subject pages on dynamicpapers.com are password protected, but the site
-gives the password out for free. The program looks for the password in this
-order:
-
-1. The `DYNAMICPAPERS_PASSWORD` environment variable
-2. The `password` line in `settings.txt`
-3. The password the site hands out (its "Get the password" button), unless
-   `auto_password = no`
-4. If none of these work, it asks you
-
-If a saved password stops working (the site changes it every so often), the
-program uses the site's current one instead.
-
-The other websites don't need a password.
-
-The password is stored as plain text in `settings.txt`, so don't share that file.
-
-To use the environment variable instead:
-
-```
-# PowerShell, this session only
-$env:DYNAMICPAPERS_PASSWORD = "your-password-here"
-
-# bash / zsh
-export DYNAMICPAPERS_PASSWORD="your-password-here"
-```
-
-
-## Usage
-
-Start the program and answer the prompts.
-
-### Download
-
-1. Type `download` when asked whether to download or merge.
-2. Enter a paper code or a subject name, for example `0580`, `9709`, `4MA1` or
-   `edexcel maths`. If more than one subject matches, pick one (or several, or
-   `all`) from the list.
-3. Enter the start year and the end year.
-4. Say `yes` if you want to exclude certain papers, then answer for each season
-   (summer, mid-year (March), winter) and enter the variant codes to skip,
-   separated by spaces. For example, to skip CIE practical papers in
-   Physics, enter `51 52 53` for summer and winter, and `52` for March.
-5. Choose the website: press Enter for `auto`, or type a number or name (see
-   [Websites](#websites)).
-6. The papers download into the `IGCSE downloads` folder.
-
-### Merge
-
-1. Type `merge` when asked whether to download or merge.
-2. Enter the same code or name you used to download. The papers must already be
-   downloaded.
-3. All question papers for that subject are merged, oldest first, into one PDF.
-
-Mark schemes are not included in the merged file.
-
-## Where files end up
-
-Everything is saved in the `IGCSE downloads` folder next to the program (or the
-folder you set in `settings.txt`):
-
-```
-IGCSE downloads/
-  <code>/
-    question_papers/    2019_0580_s19_qp_12.pdf, ...
-    mark_scheme/        2019_0580_s19_ms_12.pdf, ...
-    MERGED/
-      merged.pdf        created by the merge step
-```
-
-The folder is named after what you typed, so use the same text when merging.
-
-## More configuration
-
-Options you are less likely to need are in `config.py` (when running from source):
-
-| Setting | What it does |
+| Key | Description |
 |---|---|
-| `BOARD_PATHS` | Which parts of the dynamicpapers.com menu count as subjects, and which board they belong to |
-| `EDEXCEL_CODES` | Maps Edexcel codes such as `4MA1` to the subject's name on each website. Add your own lines for subjects that are missing |
-| `SEASONS` | The seasons you can filter by |
-| The folder and file names | The names of the `question_papers`, `mark_scheme` and `MERGED` folders |
+| `password` | dynamicpapers.com password. Usually unnecessary (see `auto_password`) |
+| `auto_password` | Fetch the site's free password when none is set or the saved one is rejected |
+| `provider` | Default answer to the website prompt: `auto` or a provider name |
+| `provider_order` | Order for `auto`. Providers not listed are appended |
+| `downloads_folder` | Relative to the program, or an absolute path |
+| `skip_types` | Paper types to ignore: `er` examiner report, `gt` grade thresholds, `pef` Edexcel examiner feedback, ... Empty means download everything |
+| `remove_blank_pages` | Strip pages containing "BLANK PAGE" from downloaded and merged PDFs |
+| `timeout` | HTTP timeout in seconds |
 
-## How it's organised
+The `DYNAMICPAPERS_PASSWORD` environment variable (or a `.env` file next to the
+program) takes precedence over `password`.
 
-| File | What it does |
-|---|---|
-| `main.py` | The prompts, choosing a website, downloading to disk and merging |
-| `config.py` | Defaults, settings template and prompts |
-| `providers/` | One file per website (`dynamicpapers.py`, `papacambridge.py`, `xtremepapers.py`), plus shared code: `base.py` (what a website provides), `papers.py` (working out year, season and type from file names) and `web.py` (the HTTP session) |
+Lower-level options live in `config.py`: the dynamicpapers.com board paths
+(`BOARD_PATHS`), the Edexcel code-to-name map (`EDEXCEL_CODES`), folder names and
+prompts.
 
-To add a website, write a class based on `providers.base.Provider` with
-`find_subjects`, `get_papers` and, optionally, `fetch_pdf` and `url_for`, and
-add it to `PROVIDERS` in `providers/__init__.py`.
+## Project layout
+
+```
+main.py                  prompts, provider selection/fallback, download to disk, merge
+config.py                defaults, settings.txt template, prompts
+providers/
+  __init__.py            provider registry (PROVIDERS)
+  base.py                Provider interface
+  papers.py              file-name parsing (year, season, type, variant)
+  web.py                 shared requests session
+  dynamicpapers.py
+  papacambridge.py
+  xtremepapers.py
+```
+
+Papers are plain dicts (`name`, `url`, `year`, `season`, `type`, `variant`,
+`folder`). Seasons are single letters that sort chronologically:
+`j` (Jan), `m` (Mar), `s` (May/Jun), `r` (Aug), `w` (Oct/Nov), and `x` when the
+season is unknown.
+
+### Adding a provider
+
+Subclass `providers.base.Provider`, then register an instance in
+`providers/__init__.py`:
+
+```python
+class MySite(Provider):
+    name = "mysite"                  # used in settings.txt and at the prompt
+    title = "My Site (mysite.com)"
+    boards = "CIE"
+
+    def find_subjects(self, query):
+        """-> [{"board", "name", "label", "url"}, ...]"""
+
+    def get_papers(self, subject, start_year, end_year):
+        """-> {name: paper}; build papers with papers.parse_paper()/make_paper()"""
+
+    # optional
+    def fetch_pdf(self, paper): ...  # default: GET paper["url"]
+    def url_for(self, paper): ...    # this site's URL for another site's paper, or None
+```
+
+`papers.collect_papers()` handles most pages: give it a soup and a function that
+maps each link to a paper URL, or to `None` for links that aren't papers.
 
 ## Building the exe
 
-You need to build on Windows, with Python 3.9 or newer. Use a clean virtual
-environment so the exe doesn't include unrelated packages:
-
-```
+```sh
 python -m venv .venv-build
-.venv-build\Scripts\Activate.ps1
+.venv-build\Scripts\activate
 pip install -r requirements.txt pyinstaller
 pyinstaller --onefile --name IGCSE-Downloader main.py
 ```
 
-The result is `dist\IGCSE-Downloader.exe`. Keep it as a console program (don't
-use `--noconsole`), because everything runs through prompts.
-
-If something doesn't work, these options usually help:
-
-| Problem | Add to the `pyinstaller` command |
-|---|---|
-| The `fontTools` warning appears in the exe | `--collect-submodules fontTools` |
-| "Couldn't find a tree builder with the features you requested: lxml" | `--collect-all lxml` |
-| Slow start, or antivirus flags the single-file exe | use `--onedir` instead of `--onefile`, then zip the `dist\IGCSE-Downloader` folder |
-
-Before sharing the exe:
-
-- Run it from a different folder than the project, with and without a
-  `settings.txt`, to check that the settings file and the downloads folder end
-  up next to the exe.
-- Don't bundle `settings.txt` or a password into the exe (don't use
-  `--add-data` for them). Anyone who runs it gets their own `settings.txt`.
-- Don't commit `dist\` or `build\`. Attach the exe to a GitHub Release instead.
+The output is `dist\IGCSE-Downloader.exe`. Build it as a console app (no
+`--noconsole`). If PyInstaller misses dependencies, add
+`--collect-submodules fontTools` or `--collect-all lxml`. If antivirus objects to
+the single-file build, use `--onedir`.
 
 ## Troubleshooting
 
-- **"no subject matches"**: the code or name doesn't match any subject on that
-  website. Try a name instead, another website, or add the code to
-  `EDEXCEL_CODES` if it's an Edexcel subject.
-- **"No website had papers for ..."**: with `auto`, none of the websites had the
-  subject for those years. The message lists what went wrong on each one.
-- **"is still locked - is the password correct"**: the dynamicpapers.com password
-  is wrong and the site's current one couldn't be fetched. Check the `password`
-  line in `settings.txt` and the `DYNAMICPAPERS_PASSWORD` variable (the
-  variable wins if both are set), or choose another website.
-- **"... file(s) could not be downloaded"**: some files failed on every website
-  that has them. Run the program again later to retry just those, or pick
-  another website.
-- **"settings.txt is not formatted correctly" or similar**: the file must start
-  with a `[settings]` line and use `name = value` lines. Delete the file to get
-  a fresh one on the next run.
-- **"No papers found ... see debug_page.html"**: the site's page layout is not
-  what the script expects. The page it saw is saved as `debug_page.html` next to
-  the program, which helps when reporting or fixing the problem. Choosing
-  another website usually works in the meantime.
-- **"Could not strip blank pages"**: the PDF is kept as downloaded, only the
-  blank-page cleanup was skipped.
-- **"fontTools is required ... but is not installed"**: install it with
-  `pip install fonttools` (it is in `requirements.txt`). The program still
-  works without it, but a few blank pages may be missed. In an exe built
-  without it, rebuild with `--collect-submodules fontTools`.
-- **Windows says "Windows protected your PC"**: the exe isn't code signed. Click
-  "More info", then "Run anyway", or build it yourself from source.
+| Message | Meaning |
+|---|---|
+| `no subject matches '...'` | The provider has no subject matching the query. Try a name, or another provider. For Edexcel codes, add the subject to `EDEXCEL_CODES` |
+| `No website had papers for '...'` | Every provider failed; the per-provider reasons are listed |
+| `... is still locked` | dynamicpapers.com rejected the password and a fresh one couldn't be fetched |
+| `No papers found in ... see debug_page.html` | Page layout not recognised, probably a site change. The fetched HTML is saved to `debug_page.html`; please attach it to an issue |
+| `N file(s) could not be downloaded` | Those files failed on every provider; re-run to retry only them |
+| `fontTools is required ...` | Install `fonttools`. Without it, some blank pages may not be detected |
 
 ## Disclaimer
 
-The past papers belong to their exam boards and are hosted by dynamicpapers.com,
-PapaCambridge and XtremePapers. This tool is meant for personal study use only.
-Please be considerate and don't hammer these sites with repeated large
-downloads.
+The papers are copyright of their exam boards and are hosted by the sites above.
+Intended for personal study. Please be considerate with request volume.
 
 ## License
 
