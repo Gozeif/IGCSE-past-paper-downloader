@@ -15,7 +15,7 @@ Papers are scraped from three sites, with automatic fallback between them:
 
 Forked from [ThundR67/IGCSE-past-paper-downloader](https://github.com/ThundR67/IGCSE-past-paper-downloader).
 
-## Not yet released
+## What's new in v3.1
 
 - Each kind of file gets its own folder (inserts, transcripts, grade
   thresholds, ...). Before, everything that wasn't a mark scheme went into
@@ -54,7 +54,7 @@ The tool is interactive. A typical download:
 
 ```
 $ python main.py
-IGCSE Past Paper Downloader v3.0
+IGCSE Past Paper Downloader v3.1
 
 Do You Want To Download Past Papers Or Merge Them(download or merge): download
 Paper Code (e.g. 0580, 9709, 9280, 4MA1 - or a name like 'edexcel maths'): 0580
