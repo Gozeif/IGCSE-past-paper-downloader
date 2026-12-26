@@ -133,6 +133,20 @@ DEBUG_HTML_FILE = os.path.join(BASE_DIR, "debug_page.html")
 BANNED_PAPER_TYPES = ["ir", "gt", "er", "pef"]
 SEASONS = ["summer", "mid-year(march)", "winter"]
 
+# --- Renaming -----------------------------------------------------------
+# Words used in new file names for skill letters (the L in 9280-L-QP) and type
+# codes. settings.txt can change them, for all subjects or for one.
+LABELS = {
+    "L": "Listening",
+    "R": "Reading",
+    "W": "Writing",
+    "S": "Speaking",
+    "AUDIO": "Audio",
+    "QR": "Transcript",
+}
+SUBJECT_LABELS = {}     # {subject folder in lower case: {code: word}}
+RENAME_SCHEMES = {}     # {subject folder in lower case: last used scheme}
+
 # --- Prompts ------------------------------------------------------------
 PROMPT_FOR_CODE = ("Paper Code (e.g. 0580, 9709, 9280, 4MA1 - or a name like "
                    "'edexcel maths'): ")
@@ -140,7 +154,9 @@ PROMPT_FOR_FILTER = "Do you want to exclude certain paper code (yes or no): "
 PROMPT_FOR_FILTER_IN_SEASON = "Do you want to filter any code in {} (yes or no): "
 PROMPT_FOR_PAPER_CODE = "Which codes to filter (seperated by space): "
 PROMPT_FOR_PROVIDER = "Website (number or name, or Enter for {}): "
-PROMPT_OPERATION = "Do You Want To Download Past Papers Or Merge Them(download or merge): "
+PROMPT_OPERATION = (
+    "Do You Want To Download, Merge Or Rename Past Papers "
+    "(download, merge or rename): ")
 
 SETTINGS_TEMPLATE = """\
 # IGCSE Past Paper Downloader - settings
@@ -184,4 +200,18 @@ download_attempts = 5
 # Seconds to pause after each downloaded file, to go easy on the website
 # when downloading many files. Raise it if a website keeps refusing you.
 delay_between_files = 1
+
+# Words that "rename" uses for the letters and codes in file names. Type codes
+# work too, e.g. MS = Mark Scheme. For words that only apply to one subject,
+# add a section named after it, e.g. [labels 9280].
+[labels]
+L = Listening
+R = Reading
+W = Writing
+S = Speaking
+AUDIO = Audio
+QR = Transcript
+
+# The last naming scheme used for each subject (filled in by the program)
+[rename_schemes]
 """

@@ -14,6 +14,7 @@ from pypdf import PdfReader, PdfWriter
 
 import config
 import providers
+import rename
 from providers import papers as paperlib
 from providers import web
 
@@ -356,6 +357,68 @@ def merge():
     else:
         os.replace(config.MERGED_TEMP_FILE, config.MERGED_FILE)
 
+
+def rename_papers():
+    """Renames a subject's downloaded files by a scheme the user gives"""
+    subject = folder_name(input("Enter Paper Code To Rename: "))
+    key = subject.lower()
+    labels = dict(config.LABELS, **config.SUBJECT_LABELS.get(key, {}))
+    rename.run(os.path.join(config.DATA_FOLDER, subject), subject, labels,
+               config.RENAME_SCHEMES.get(key, ""),
+               lambda scheme: save_scheme(key, scheme))
+
+
+def save_scheme(subject, scheme):
+    """Remembers a subject's naming scheme in settings.txt, keeping the rest
+    of the file as it is"""
+    try:
+        with open(config.SETTINGS_FILE, encoding="utf-8-sig") as file:
+            lines = file.read().splitlines()
+        new_line = "{} = {}".format(subject, scheme)
+        names = [line.strip().lower() for line in lines]
+        if "[rename_schemes]" not in names:
+            lines += ["", "[rename_schemes]", new_line]
+        else:
+            start = names.index("[rename_schemes]") + 1
+            end = next((i for i in range(start, len(lines))
+                        if names[i].startswith("[")), len(lines))
+            for i in range(start, end):
+                if re.split(r"[=:]", names[i])[0].strip() == subject:
+                    lines[i] = new_line
+                    break
+            else:
+                lines.insert(start, new_line)
+        temp = config.SETTINGS_FILE + ".tmp"
+        with open(temp, "w", encoding="utf-8") as file:
+            file.write("\n".join(lines) + "\n")
+        os.replace(temp, config.SETTINGS_FILE)
+    except OSError as error:
+        print("Could not save the scheme in settings.txt ({})".format(error))
+
+
+def load_labels(parser):
+    """Applies the [labels], [labels <subject>] and [rename_schemes] sections
+    of settings.txt"""
+    for name in parser.sections():
+        if name.split()[:1] != ["labels"]:
+            continue
+        labels = {}
+        for code, word in parser[name].items():
+            problem = ("The word is missing" if not word
+                       else rename.text_problem(word))
+            if problem:
+                raise ValueError("settings.txt, [{}], line '{} = {}': {}"
+                                 .format(name, code.upper(), word, problem))
+            labels[code.upper()] = word
+        subject = folder_name(name[len("labels"):]).lower()
+        if name.strip() == "labels":
+            config.LABELS = dict(config.LABELS, **labels)
+        else:
+            config.SUBJECT_LABELS[subject] = labels
+    if parser.has_section("rename_schemes"):
+        config.RENAME_SCHEMES = dict(parser["rename_schemes"])
+
+
 def load_settings():
     """Applies settings.txt (next to the program) on top of the defaults in
     config.py. Creates the file with defaults if it does not exist yet."""
@@ -376,6 +439,7 @@ def load_settings():
     if not parser.has_section("settings"):
         raise ValueError("settings.txt needs a [settings] line at the top")
     section = parser["settings"]
+    load_labels(parser)
 
     password = section.get("password", "").strip()
     if password and not config.SITE_PASSWORD:      # env var wins
@@ -423,9 +487,11 @@ def main():
     """Main Loop"""
     print("IGCSE Past Paper Downloader v{}\n".format(config.VERSION))
     load_settings()
-    operation = input(config.PROMPT_OPERATION)
-    if operation.lower() == "merge":
+    operation = input(config.PROMPT_OPERATION).strip().lower()
+    if operation == "merge":
         merge()
+    elif operation == "rename":
+        rename_papers()
     else:
         download()
 

@@ -3,7 +3,8 @@
 A command-line tool that bulk-downloads past papers, mark schemes and their
 supporting files (inserts, listening audio and transcripts, ...) for a subject
 across a range of years, sorted into a folder per kind of file, and can merge
-the question papers into a single PDF. Supports CIE, Edexcel, AQA and OCR.
+the question papers into a single PDF and rename the files by a scheme of your
+own. Supports CIE, Edexcel, AQA and OCR.
 
 Papers are scraped from three sites, with automatic fallback between them:
 
@@ -133,6 +134,37 @@ only repeats the piece it happened in (see `download_attempts` below), so a
 shaky connection, or antivirus that holds up long downloads, doesn't lose a
 big file.
 
+## Renaming files
+
+`rename` gives a subject's downloaded files names of your choice. Pick one of
+the ready-made schemes, or write your own from these parts:
+
+| Part | Example | |
+|---|---|---|
+| `{code}` | `9280` | Syllabus code |
+| `{type}` | `QP` | Kind of file: `QP`, `MS`, `IN`, `Audio`, `Transcript`, ... |
+| `{paper}` | `12`, `1H` | Paper and variant number |
+| `{skill}` | `Listening` | Skill tested (language subjects) |
+| `{month}`, `{mm}` | `Nov`, `11` | CIE names only give the season, shown as `Mar`, `Jun` or `Nov` |
+| `{yy}`, `{year}` | `19`, `2019` | |
+| `{original}` | | The name before renaming |
+
+For example, `{code}_{type}_{skill}_{month}{yy}` turns
+`2019_9280-L-QP-InternationalEnglishasaSecondLanguage-G-7Nov19-07-00-GMT` into
+`9280_QP_Listening_Nov19`. Names can't contain periods; the program takes care
+of the file extension.
+
+All new names are shown before anything is renamed. Files that lack a part of
+the scheme, or that would get the same name as another file, are left alone
+and listed. To go back to the old names, run `rename` again and choose `undo`
+(this needs the `rename_log.json` in the subject's folder).
+
+Rename as the last step. Renamed files are downloaded again if you download
+the same years again, and `merge` goes by file name, so it may no longer put
+the oldest paper first. To add papers later: undo, download, merge, rename. If
+you download again without undoing, the next rename replaces the earlier copies
+with the new ones.
+
 ## Providers and fallback
 
 With `auto`, providers are tried in `provider_order` until one finds the subject
@@ -177,6 +209,12 @@ delay_between_files = 1
 | `download_attempts` | Failed requests in a row (that got almost none of the file) before a file is given up. Each retry continues where the last one stopped, waiting 2, 4, 8, ... seconds, or 10, 20, 40, ... seconds when the site refuses (busy, rate limiting, or closing the connection before replying), or longer if it sends `Retry-After` (up to 5 minutes) |
 | `delay_between_files` | Seconds to pause after each downloaded file, so big batches go easy on the site. Raise it if a site keeps refusing you |
 
+Two more sections are used by `rename`. `[labels]` sets the words for the skill
+letters and type codes in file names (`L = Listening`, `MS = Mark Scheme`); add
+a section such as `[labels 9280]` for words that only apply to one subject.
+`[rename_schemes]` holds the last scheme used for each subject. A
+`settings.txt` from an older version works without them.
+
 The `DYNAMICPAPERS_PASSWORD` environment variable (or a `.env` file next to the
 program) takes precedence over `password`.
 
@@ -189,6 +227,7 @@ each type code (`TYPE_FOLDERS`), the audio extensions that are downloaded
 
 ```
 main.py                  prompts, provider selection/fallback, download to disk, merge
+rename.py                reading names, naming schemes, preview, rename and undo
 config.py                defaults, settings.txt template, prompts
 providers/
   __init__.py            provider registry (PROVIDERS)
@@ -198,6 +237,7 @@ providers/
   dynamicpapers.py
   papacambridge.py
   xtremepapers.py
+tests/                   python -m unittest discover tests
 ```
 
 Papers are plain dicts (`name`, `url`, `ext`, `year`, `season`, `type`,
