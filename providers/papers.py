@@ -73,6 +73,8 @@ def make_paper(stem, url, year, season, paper_type, variant, ext=None):
     """A paper as the rest of the program uses it. ext is taken from the
     url unless given (".pdf" if the url doesn't say)."""
     ext = ext or extension_of(url) or ".pdf"
+    if is_audio(ext):
+        paper_type = "sf"   # also for boards that don't use CIE's codes
     return {
         "name": stem,
         "url": url,

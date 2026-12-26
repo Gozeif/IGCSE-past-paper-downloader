@@ -65,6 +65,16 @@ def remove_blank_pages(input_file_name, output_file_name):
             writer.write(output_file)
 
 
+def said_yes(answer):
+    """True for yes or y"""
+    return answer.strip().lower() in ("yes", "y")
+
+
+def split_codes(text):
+    """Codes separated by spaces and/or commas, in lower case"""
+    return [code for code in re.split(r"[\s,;]+", text.lower()) if code]
+
+
 def get_data_from_user():
     """Ask And Get Data About Subject And Dates From User"""
     to_filter = {
@@ -76,13 +86,13 @@ def get_data_from_user():
     start_year = int(input("Start Year: "))
     end_year = int(input("End Year: "))
 
-    should_filter = input(config.PROMPT_FOR_FILTER).strip().lower() == "yes"
+    should_filter = said_yes(input(config.PROMPT_FOR_FILTER))
     if should_filter:
         for season in config.SEASONS:
             answer = input(config.PROMPT_FOR_FILTER_IN_SEASON.format(season))
-            if answer.strip().lower() == "yes":
+            if said_yes(answer):
                 codes_to_filter = input(config.PROMPT_FOR_PAPER_CODE)
-                to_filter[season[0]].extend(codes_to_filter.split())
+                to_filter[season[0]].extend(split_codes(codes_to_filter))
 
     return paper_code, start_year, end_year, to_filter
 
@@ -117,18 +127,32 @@ def choose_subjects(matches):
 # Download
 # --------------------------------------------------------------------------
 def filter_papers(papers, to_filter):
-    """Drops banned paper types and the variant codes the user excluded"""
+    """Drops banned paper types and the codes the user excluded for a season:
+    paper numbers (51) or types of file (sf)"""
     output = {}
 
     for name, paper in papers.items():
         if paper["type"] in config.BANNED_PAPER_TYPES:
             continue
-        excluded = [c.lower() for c in to_filter.get(paper["season"], [])]
-        if paper["variant"].lower() in excluded:
+        excluded = to_filter.get(paper["season"], [])
+        if paper["variant"].lower() in excluded or paper["type"] in excluded:
             continue
         output[name] = paper
 
     return output
+
+
+def warn_unmatched(papers, to_filter):
+    """Tells the user about excluded codes that no file has, such as typos"""
+    for season in config.SEASONS:
+        codes = set()
+        for paper in papers.values():
+            if paper["season"] == season[0]:
+                codes.update((paper["variant"].lower(), paper["type"]))
+        unmatched = [c for c in to_filter[season[0]] if c not in codes]
+        if unmatched:
+            print("Note: no {} files match {}, so excluding that did nothing"
+                  .format(season, ", ".join(unmatched)))
 
 
 def fetch_paper(paper, provider, backups, temp):
@@ -327,6 +351,7 @@ def download():
         raise Exception("No website had papers for '{}':\n  {}".format(
             paper_code, "\n  ".join(problems)))
 
+    warn_unmatched(papers, to_filter)
     papers = filter_papers(papers, to_filter)
     print("Found {} files on {}".format(len(papers), provider.name))
     backups = [p for p in providers.PROVIDERS.values() if p is not provider]
@@ -452,7 +477,7 @@ def load_settings():
 
     skip_types = section.get("skip_types")
     if skip_types is not None:
-        config.BANNED_PAPER_TYPES = skip_types.lower().split()
+        config.BANNED_PAPER_TYPES = split_codes(skip_types)
 
     provider = section.get("provider", "").strip().lower()
     if provider:

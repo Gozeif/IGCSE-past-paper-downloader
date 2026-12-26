@@ -74,7 +74,7 @@ Do You Want To Download Past Papers Or Merge Them(download or merge): download
 Paper Code (e.g. 0580, 9709, 9280, 4MA1 - or a name like 'edexcel maths'): 0580
 Start Year: 2024
 End Year: 2024
-Do you want to exclude certain paper code (yes or no): no
+Do you want to exclude certain papers or types of file (yes or no): no
 Websites to download from:
   [1] Dynamic Papers (dynamicpapers.com) - CIE, Edexcel, AQA, OCR
   [2] PapaCambridge (pastpapers.papacambridge.com) - CIE
@@ -91,8 +91,9 @@ Downloading 0580_m24_ms_12
 - **Subject:** a syllabus code (`0580`, `9709`, `4MA1`) or words from the
   subject name (`edexcel maths`). When several subjects match, you can pick
   one, several (`1,3`) or `all`.
-- **Excluding variants:** answer `yes` to skip variant codes per season, e.g.
-  `51 52 53` to drop the CIE Physics practicals.
+- **Excluding files:** answer `yes` to skip paper numbers or types of file per
+  season, e.g. `51 52 53` to drop the CIE Physics practicals or `sf` to drop
+  the listening audio. To always skip a type, use `skip_types` (see below).
 - **Website:** Enter uses the `provider` setting (default `auto`). You can also
   give a number or a provider name.
 - Re-running is idempotent: files that already exist are skipped.
@@ -203,7 +204,7 @@ delay_between_files = 1
 | `provider` | Default answer to the website prompt: `auto` or a provider name |
 | `provider_order` | Order for `auto`. Providers not listed are appended |
 | `downloads_folder` | Relative to the program, or an absolute path |
-| `skip_types` | Type codes to ignore: `er` examiner report, `gt` grade thresholds, `pef` Edexcel examiner feedback, `ir`/`ci` confidential instructions, `sf` listening audio, `qr` transcripts, `in` inserts, `tn`/`rp` speaking tests, ... Empty means download everything |
+| `skip_types` | Type codes to ignore, separated by spaces or commas: `er` examiner report, `gt` grade thresholds, `pef` Edexcel examiner feedback, `ir`/`ci` confidential instructions, `sf` listening audio (of any board), `qr` transcripts, `in` inserts, `tn`/`rp` speaking tests, ... Empty means download everything |
 | `remove_blank_pages` | Strip pages containing "BLANK PAGE" from downloaded and merged PDFs |
 | `timeout` | HTTP timeout in seconds |
 | `download_attempts` | Failed requests in a row (that got almost none of the file) before a file is given up. Each retry continues where the last one stopped, waiting 2, 4, 8, ... seconds, or 10, 20, 40, ... seconds when the site refuses (busy, rate limiting, or closing the connection before replying), or longer if it sends `Retry-After` (up to 5 minutes) |

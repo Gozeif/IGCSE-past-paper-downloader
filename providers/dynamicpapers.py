@@ -253,6 +253,7 @@ class DynamicPapers(Provider):
             if (paper["type"] in AUDIO_TYPES
                     and PAPER_PAGE_RE.search(urlparse(paper["url"]).path)):
                 paper["ext"] = ".mp3"
+                paper["type"] = "sf"
                 paper["folder"] = paperlib.folder_for(paper["type"], ".mp3")
         return papers
 

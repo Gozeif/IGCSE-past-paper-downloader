@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 # Shown when the program starts. Release builds replace it with the version
 # from the release tag (see .github/workflows/build-exe.yml).
-VERSION = "3.2"
+VERSION = "3.3"
 
 HEADERS = {
     "User-Agent": (
@@ -150,9 +150,13 @@ RENAME_SCHEMES = {}     # {subject folder in lower case: last used scheme}
 # --- Prompts ------------------------------------------------------------
 PROMPT_FOR_CODE = ("Paper Code (e.g. 0580, 9709, 9280, 4MA1 - or a name like "
                    "'edexcel maths'): ")
-PROMPT_FOR_FILTER = "Do you want to exclude certain paper code (yes or no): "
-PROMPT_FOR_FILTER_IN_SEASON = "Do you want to filter any code in {} (yes or no): "
-PROMPT_FOR_PAPER_CODE = "Which codes to filter (seperated by space): "
+PROMPT_FOR_FILTER = (
+    "Do you want to exclude certain papers or types of file (yes or no): ")
+PROMPT_FOR_FILTER_IN_SEASON = (
+    "Do you want to exclude any in {} (yes or no): ")
+PROMPT_FOR_PAPER_CODE = (
+    "Which to exclude (paper numbers like 51 52, or types like sf for "
+    "listening audio): ")
 PROMPT_FOR_PROVIDER = "Website (number or name, or Enter for {}): "
 PROMPT_OPERATION = (
     "Do You Want To Download, Merge Or Rename Past Papers "
@@ -181,7 +185,7 @@ provider_order = dynamicpapers papacambridge xtremepapers
 # Where papers are saved. A plain name is created next to the program.
 downloads_folder = IGCSE downloads
 
-# File types that are never downloaded, separated by spaces. Leave empty to
+# File types that are never downloaded, separated by spaces or commas. Leave empty to
 # download everything. Common ones: er examiner reports, gt grade thresholds,
 # pef Edexcel examiner feedback, ir/ci confidential instructions, sf listening
 # audio (large files), qr transcripts, in inserts, tn/rp speaking tests.
