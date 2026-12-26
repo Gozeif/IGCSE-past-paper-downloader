@@ -16,6 +16,19 @@ Papers are scraped from three sites, with automatic fallback between them:
 
 Forked from [ThundR67/IGCSE-past-paper-downloader](https://github.com/ThundR67/IGCSE-past-paper-downloader).
 
+## What's new in v3.3
+
+- Rename a subject's downloaded files with your own naming scheme, e.g.
+  `{code}_{type}_{skill}_{month}{yy}` gives `9280_QP_Listening_Nov19`. New
+  names are previewed first, and renames can be undone (see
+  [Renaming files](#renaming-files))
+- The exclude prompt accepts types of file, such as `sf` for listening audio,
+  as well as paper numbers, and says when a code matches nothing
+- Codes can be separated by commas, at the prompt and in `skip_types`
+- `sf` covers all listening audio, including AQA's
+- New `settings.txt` sections: `[labels]` and `[rename_schemes]`. Existing
+  files keep working without them
+
 ## What's new in v3.2
 
 - Downloads survive a dropped, stalled or refused connection: the program
@@ -68,9 +81,9 @@ The tool is interactive. A typical download:
 
 ```
 $ python main.py
-IGCSE Past Paper Downloader v3.2
+IGCSE Past Paper Downloader v3.3
 
-Do You Want To Download Past Papers Or Merge Them(download or merge): download
+Do You Want To Download, Merge Or Rename Past Papers (download, merge or rename): download
 Paper Code (e.g. 0580, 9709, 9280, 4MA1 - or a name like 'edexcel maths'): 0580
 Start Year: 2024
 End Year: 2024
