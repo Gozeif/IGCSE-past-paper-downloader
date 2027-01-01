@@ -14,49 +14,11 @@ Papers are scraped from three sites, with automatic fallback between them:
 | `papacambridge` | [pastpapers.papacambridge.com](https://pastpapers.papacambridge.com/) | CIE | |
 | `xtremepapers` | [papers.xtremepape.rs](https://papers.xtremepape.rs/) | CIE, Edexcel | |
 
-Forked from [ThundR67/IGCSE-past-paper-downloader](https://github.com/ThundR67/IGCSE-past-paper-downloader).
+> Started as a fork of [ThundR67's downloader](https://github.com/ThundR67/IGCSE-past-paper-downloader).
+> I added support for three websites with automatic fallback, Edexcel, AQA and
+> OCR papers, resumable downloads, file renaming, and automated Windows builds.
 
-## What's new in v3.3
-
-- Rename a subject's downloaded files with your own naming scheme, e.g.
-  `{code}_{type}_{skill}_{month}{yy}` gives `9280_QP_Listening_Nov19`. New
-  names are previewed first, and renames can be undone (see
-  [Renaming files](#renaming-files))
-- The exclude prompt accepts types of file, such as `sf` for listening audio,
-  as well as paper numbers, and says when a code matches nothing
-- Codes can be separated by commas, at the prompt and in `skip_types`
-- `sf` covers all listening audio, including AQA's
-- New `settings.txt` sections: `[labels]` and `[rename_schemes]`. Existing
-  files keep working without them
-
-## What's new in v3.2
-
-- Downloads survive a dropped, stalled or refused connection: the program
-  waits and continues where it stopped instead of skipping the file, and
-  says what went wrong (the site closed the connection, stopped sending
-  data, is busy, ...)
-- Files are fetched in 16 MB pieces, with a progress line for big ones, so
-  long downloads such as 120 MB listening audio hold up on shaky
-  connections
-- Big batches go easier on the site: a short pause between files, longer
-  waits when a site refuses, and `Retry-After` is honoured
-- New settings: `download_attempts` and `delay_between_files`
-
-## What's new in v3.1
-
-- Each kind of file gets its own folder (inserts, transcripts, grade
-  thresholds, ...). Before, everything that wasn't a mark scheme went into
-  `question_papers` and was merged with the question papers. Files that an
-  earlier version put there are moved automatically.
-- Listening audio (MP3) is downloaded
-- AQA/OCR grade boundaries, inserts and transcripts are recognised
-
-## What's new in v3
-
-- Updated for the dynamicpapers.com redesign (v2 no longer finds anything there)
-- PapaCambridge and XtremePapers providers, with fallback between providers
-- Automatic dynamicpapers.com password
-- OCR subjects
+See [Releases](../../releases) for what's new in each version.
 
 ## Install
 
@@ -291,8 +253,7 @@ Release builds are automated by
 [`build-exe.yml`](.github/workflows/build-exe.yml). Don't attach an exe
 yourself:
 
-1. Push the changes to `master`. Optionally bump `VERSION` in `config.py` and
-   the "What's new" notes in this README, so running from source matches.
+1. Push the changes to `master`. Optionally bump `VERSION` in `config.py` so running from source matches.
 2. On GitHub, go to Releases → **Draft a new release**, enter a new tag such as
    `v3.2` (targeting `master`), write the notes and click **Publish release**.
 3. Within a couple of minutes the workflow builds the exe on Windows from that
